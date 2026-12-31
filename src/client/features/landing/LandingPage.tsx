@@ -40,15 +40,13 @@ import {
   Shield,
   Check,
   ChevronDown,
-  LogOut,
   Menu,
   X,
 } from "lucide-react";
 import { useRef, useEffect, useState, useCallback, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/primitives";
 import { useTheme } from "../../context/ThemeContext";
-import { useAuth } from "../../hooks/useAuth";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import {
   PRODUCT_NAME,
@@ -65,36 +63,13 @@ import {
   AEO_FAQS,
 } from "../../content/productFacts";
 
-function useCtaTarget() {
-  const { isAuthenticated, session, logout } = useAuth();
-  if (!isAuthenticated || !session) {
-    return {
-      isAuthenticated: false,
-      signedInName: null as string | null,
-      primaryPath: SIGNUP_PATH,
-      primaryLabel: "Get Started",
-      secondaryPath: LOGIN_PATH,
-      secondaryLabel: "Sign In",
-      logout,
-    };
-  }
-  const home = session.is_sole_admin
-    ? "/admin"
-    : session.active_roles.includes("guide") && !session.active_roles.includes("aspirant")
-      ? "/guide"
-      : session.active_roles.includes("sme") && !session.active_roles.includes("aspirant")
-        ? "/sme"
-        : "/dashboard";
-  return {
-    isAuthenticated: true,
-    signedInName: session.user.full_name || session.user.email,
-    primaryPath: home,
-    primaryLabel: "Open Workspace",
-    secondaryPath: home,
-    secondaryLabel: "Dashboard",
-    logout,
-  };
-}
+// Institutional security invariant: the public landing page ALWAYS renders
+// unauthenticated "Get Started" / "Sign In" CTAs and NEVER exposes active
+// Administrator/user identities or 1-click admin shortcuts on `/`.
+const PUBLIC_PRIMARY_PATH = SIGNUP_PATH;
+const PUBLIC_PRIMARY_LABEL = "Get Started";
+const PUBLIC_SECONDARY_PATH = LOGIN_PATH;
+const PUBLIC_SECONDARY_LABEL = "Sign In";
 
 /* ── 3D TiltCard Component ── */
 function TiltCard({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -142,7 +117,7 @@ function TiltCard({ children, className = "" }: { children: ReactNode; className
 /* ══════════════════════════════════════════════════
    INTERACTIVE "FULCRUM IN 30 SECONDS" ORIENTATION
 ══════════════════════════════════════════════════ */
-function FulcrumOrientationSection({ primaryPath, isAuthenticated }: { primaryPath: string; isAuthenticated: boolean }) {
+function FulcrumOrientationSection({ primaryPath }: { primaryPath: string }) {
   const [selectedId, setSelectedId] = useState<string>("starting");
   const prefersReduced = useReducedMotion();
   const activeOption = ORIENTATION_OPTIONS.find((o) => o.id === selectedId) || ORIENTATION_OPTIONS[0];
@@ -205,7 +180,7 @@ function FulcrumOrientationSection({ primaryPath, isAuthenticated }: { primaryPa
             </div>
             <Link to={primaryPath} className="flex-shrink-0 w-full sm:w-auto">
               <Button size="sm" className="w-full sm:w-auto font-bold bg-primary hover:bg-primary/90 text-white text-xs h-9 px-4">
-                {isAuthenticated ? "Open Workspace" : "Launch in App"}
+                Get Started
                 <ArrowRight className="w-3.5 h-3.5 ml-1" />
               </Button>
             </Link>
@@ -1125,16 +1100,8 @@ const NAV_LINKS = [
 
 function NavigationBar() {
   const { theme, toggleTheme } = useTheme();
-  const navigate = useNavigate();
-  const { isAuthenticated, signedInName, primaryPath, primaryLabel, secondaryPath, secondaryLabel, logout } = useCtaTarget();
   const [activeSection, setActiveSection] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const handleSwitchAccount = async () => {
-    setMobileMenuOpen(false);
-    await logout();
-    navigate(LOGIN_PATH);
-  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -1228,30 +1195,17 @@ function NavigationBar() {
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-          {isAuthenticated ? (
+          <Link to={PUBLIC_SECONDARY_PATH}>
             <Button
-              type="button"
               variant="ghost"
-              onClick={() => void handleSwitchAccount()}
-              title={`Signed in as ${signedInName}. Click to sign out and switch accounts.`}
-              className="hidden sm:flex font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 h-9 px-3 text-xs gap-1.5"
+              className="hidden sm:flex font-semibold hover:text-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary h-9 px-3"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              Switch Account
+              {PUBLIC_SECONDARY_LABEL}
             </Button>
-          ) : (
-            <Link to={secondaryPath}>
-              <Button
-                variant="ghost"
-                className="hidden sm:flex font-semibold hover:text-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary h-9 px-3"
-              >
-                {secondaryLabel}
-              </Button>
-            </Link>
-          )}
-          <Link to={primaryPath} title={signedInName ? `Continue as ${signedInName}` : undefined} className="hidden sm:inline-flex">
+          </Link>
+          <Link to={PUBLIC_PRIMARY_PATH} className="hidden sm:inline-flex">
             <Button className="font-bold bg-primary hover:bg-primary/90 text-white shadow-md shadow-primary/20 text-xs sm:text-sm h-9 px-3 sm:px-4 focus-visible:ring-2 focus-visible:ring-primary">
-              {primaryLabel}
+              {PUBLIC_PRIMARY_LABEL}
               <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
             </Button>
           </Link>
@@ -1311,26 +1265,14 @@ function NavigationBar() {
                 })}
               </div>
               <div className="flex items-center gap-2 pt-2 border-t border-border/60">
-                {isAuthenticated ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleSwitchAccount()}
-                    className="flex-1 font-semibold text-xs h-9"
-                  >
-                    <LogOut className="w-3.5 h-3.5 mr-1" /> Switch Account
+                <Link to={PUBLIC_SECONDARY_PATH} onClick={() => setMobileMenuOpen(false)} className="flex-1">
+                  <Button variant="outline" size="sm" className="w-full font-semibold text-xs h-9 border-primary/30">
+                    {PUBLIC_SECONDARY_LABEL}
                   </Button>
-                ) : (
-                  <Link to={secondaryPath} onClick={() => setMobileMenuOpen(false)} className="flex-1">
-                    <Button variant="outline" size="sm" className="w-full font-semibold text-xs h-9 border-primary/30">
-                      {secondaryLabel}
-                    </Button>
-                  </Link>
-                )}
-                <Link to={primaryPath} onClick={() => setMobileMenuOpen(false)} className="flex-1">
+                </Link>
+                <Link to={PUBLIC_PRIMARY_PATH} onClick={() => setMobileMenuOpen(false)} className="flex-1">
                   <Button size="sm" className="w-full font-bold bg-primary hover:bg-primary/90 text-white text-xs h-9">
-                    {primaryLabel}
+                    {PUBLIC_PRIMARY_LABEL}
                     <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
                   </Button>
                 </Link>
@@ -1353,8 +1295,6 @@ export function LandingPage() {
     path: "/",
   });
 
-  const navigate = useNavigate();
-  const { isAuthenticated, signedInName, primaryPath, primaryLabel, secondaryPath, secondaryLabel, logout } = useCtaTarget();
   const prefersReduced = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30 });
@@ -1454,39 +1394,24 @@ export function LandingPage() {
               transition={{ delay: 0.32, duration: 0.4 }}
               className="flex flex-col sm:flex-row gap-3 justify-center items-center max-w-sm sm:max-w-none mx-auto"
             >
-              <Link to={primaryPath} className="w-full sm:w-auto">
+              <Link to={PUBLIC_PRIMARY_PATH} className="w-full sm:w-auto">
                 <Button
                   size="lg"
                   className="w-full sm:w-auto relative text-sm sm:text-base font-bold h-11 sm:h-12 px-7 sm:px-8 bg-primary hover:bg-primary/95 text-white shadow-xl shadow-primary/25 focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  {isAuthenticated && signedInName ? `Continue as ${signedInName}` : primaryLabel}
+                  {PUBLIC_PRIMARY_LABEL}
                   <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-1" />
                 </Button>
               </Link>
-              {isAuthenticated ? (
+              <Link to={PUBLIC_SECONDARY_PATH} className="w-full sm:w-auto">
                 <Button
-                  type="button"
                   variant="outline"
                   size="lg"
-                  onClick={async () => {
-                    await logout();
-                    navigate(LOGIN_PATH);
-                  }}
-                  className="w-full sm:w-auto text-sm sm:text-base font-semibold h-11 sm:h-12 px-6"
+                  className="w-full sm:w-auto text-sm sm:text-base font-bold h-11 sm:h-12 px-7 sm:px-8 border-primary/30 hover:bg-primary/5 hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <LogOut className="w-4 h-4 mr-1.5" /> Sign Out / Switch Account
+                  {PUBLIC_SECONDARY_LABEL}
                 </Button>
-              ) : (
-                <Link to={secondaryPath} className="w-full sm:w-auto">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="w-full sm:w-auto text-sm sm:text-base font-bold h-11 sm:h-12 px-7 sm:px-8 border-primary/30 hover:bg-primary/5 hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    {secondaryLabel}
-                  </Button>
-                </Link>
-              )}
+              </Link>
             </motion.div>
           </div>
         </motion.section>
@@ -1496,7 +1421,7 @@ export function LandingPage() {
           id="orientation"
           className="scroll-mt-16 py-10 sm:py-12 lg:py-14 px-4 sm:px-6 lg:px-12 bg-card/20 border-t border-b border-border"
         >
-          <FulcrumOrientationSection primaryPath={primaryPath} isAuthenticated={isAuthenticated} />
+          <FulcrumOrientationSection primaryPath={PUBLIC_PRIMARY_PATH} />
         </section>
 
         {/* ══ SECTION: HOW IT WORKS ══ */}
@@ -1613,7 +1538,7 @@ export function LandingPage() {
         {/* ══ SECTION: CONSULTATION DOMAINS ══ */}
         <section className="py-10 sm:py-12 lg:py-16 px-4 sm:px-6 lg:px-12 bg-card/30 border-b border-border">
           <div className="max-w-6xl mx-auto">
-            <ConsultationSection primaryPath={primaryPath} primaryLabel={primaryLabel} />
+            <ConsultationSection primaryPath={PUBLIC_PRIMARY_PATH} primaryLabel={PUBLIC_PRIMARY_LABEL} />
           </div>
         </section>
 
@@ -1642,12 +1567,12 @@ export function LandingPage() {
             <p className="text-sm sm:text-lg text-muted-foreground mb-6 sm:mb-7 max-w-2xl mx-auto relative z-10">
               {SUPPORTING_MESSAGE}
             </p>
-            <Link to={primaryPath} className="relative z-10 inline-block w-full sm:w-auto max-w-xs sm:max-w-none">
+            <Link to={PUBLIC_PRIMARY_PATH} className="relative z-10 inline-block w-full sm:w-auto max-w-xs sm:max-w-none">
               <Button
                 size="lg"
                 className="w-full sm:w-auto relative text-sm sm:text-base font-bold h-11 sm:h-12 px-8 sm:px-10 bg-primary hover:bg-primary/95 text-white shadow-xl shadow-primary/25 focus-visible:ring-2 focus-visible:ring-primary"
               >
-                {primaryLabel}
+                {PUBLIC_PRIMARY_LABEL}
                 <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-1" />
               </Button>
             </Link>
@@ -1724,12 +1649,12 @@ export function LandingPage() {
           <span>
             © {new Date().getFullYear()} {PRODUCT_NAME}. All rights reserved.
           </span>
-          <Link to={primaryPath} className="w-full sm:w-auto">
+          <Link to={PUBLIC_PRIMARY_PATH} className="w-full sm:w-auto">
             <Button
               size="sm"
               className="w-full sm:w-auto font-bold bg-primary hover:bg-primary/90 text-white shadow-md shadow-primary/20 text-xs h-9 px-4 focus-visible:ring-2 focus-visible:ring-primary"
             >
-              {primaryLabel}
+              {PUBLIC_PRIMARY_LABEL}
               <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Button>
           </Link>

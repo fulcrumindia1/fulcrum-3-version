@@ -30,7 +30,8 @@ function setSessionCookies(
   c: Parameters<typeof setCookie>[0],
   env: WorkerEnv,
   accessToken: string,
-  refreshToken?: string
+  refreshToken?: string,
+  isSoleAdmin = false
 ) {
   let isLocalHttp = false;
   try {
@@ -46,20 +47,26 @@ function setSessionCookies(
     ((env.APP_BASE_URL || "").startsWith("https://") ||
       env.APP_ENV === "production" ||
       env.APP_ENV === "staging");
+
+  // Hardened Sole-Admin session policy:
+  // Admin cookies are strictly EPHEMERAL (no persistent maxAge -> wiped automatically when browser closes)
+  // and use SameSite=Strict on HTTPS. Regular users receive short-lived access + 7d refresh cookies.
+  const sameSitePolicy = isSoleAdmin && isSecure ? "Strict" : "Lax";
+
   setCookie(c, "fulcrum_access_token", accessToken, {
     httpOnly: true,
     secure: isSecure,
-    sameSite: "Lax",
+    sameSite: sameSitePolicy,
     path: "/",
-    maxAge: 60 * 60, // 1h
+    ...(isSoleAdmin ? {} : { maxAge: 60 * 60 }), // Ephemeral for Admin; 1h for standard users
   });
   if (refreshToken) {
     setCookie(c, "fulcrum_refresh_token", refreshToken, {
       httpOnly: true,
       secure: isSecure,
-      sameSite: "Lax",
+      sameSite: sameSitePolicy,
       path: "/",
-      maxAge: 60 * 60 * 24 * 14, // 14d
+      ...(isSoleAdmin ? {} : { maxAge: 60 * 60 * 24 * 7 }), // Ephemeral for Admin; 7d for standard users
     });
   }
 }
@@ -89,7 +96,7 @@ authRoutes.post("/login", applyAuthRateLimit, async (c) => {
     );
   }
 
-  setSessionCookies(c, c.env, data.session.access_token, data.session.refresh_token);
+  setSessionCookies(c, c.env, data.session.access_token, data.session.refresh_token, actor.isSoleAdmin);
   logAudit("info", "auth", "login_success", { userId: actor.id, roles: actor.activeRoles });
 
   // Strict HttpOnly-cookie session model: never leak refresh_token/access_token into browser JS/localStorage
@@ -235,7 +242,7 @@ authRoutes.post("/refresh", async (c) => {
   }
 
   const { actor } = await buildVerifiedActor(c.env, data.session.access_token);
-  setSessionCookies(c, c.env, data.session.access_token, data.session.refresh_token);
+  setSessionCookies(c, c.env, data.session.access_token, data.session.refresh_token, actor.isSoleAdmin);
 
   return ok(c, {
     expires_at: data.session.expires_at,
