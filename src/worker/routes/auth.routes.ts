@@ -31,7 +31,20 @@ function setSessionCookies(
   accessToken: string,
   refreshToken?: string
 ) {
-  const isSecure = (env.APP_BASE_URL || "").startsWith("https://") || env.APP_ENV === "production" || env.APP_ENV === "staging";
+  let isLocalHttp = false;
+  try {
+    const reqUrl = new URL(c.req.url);
+    isLocalHttp =
+      reqUrl.protocol === "http:" &&
+      (reqUrl.hostname === "localhost" || reqUrl.hostname === "127.0.0.1");
+  } catch {
+    isLocalHttp = false;
+  }
+  const isSecure =
+    !isLocalHttp &&
+    ((env.APP_BASE_URL || "").startsWith("https://") ||
+      env.APP_ENV === "production" ||
+      env.APP_ENV === "staging");
   setCookie(c, "fulcrum_access_token", accessToken, {
     httpOnly: true,
     secure: isSecure,

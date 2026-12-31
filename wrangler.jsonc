@@ -13,11 +13,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "keep_vars": true,
   "vars": {
-    "APP_ENV": "development",
+    "APP_ENV": "production",
     "SOLE_ADMIN_EMAIL": "fulcrumindia1@gmail.com",
     "SOLE_ADMIN_UUID": "616304b5-aef5-4cd0-88be-2fda7ddf7f88",
-    "APP_BASE_URL": "http://localhost:5173"
+    "APP_BASE_URL": "https://fulcrum-3-version.fulcrumindia1.workers.dev"
   },
   "triggers": {
     "crons": ["0 3 * * *"]
