@@ -37,6 +37,7 @@ import {
   createAspirantConsultation,
   createCaseMessage,
   createMentorAdminQuery,
+  createMentorInitiatedConsultation,
   listCaseMessages,
   listConsultations,
   mentorRespondConsultation,
@@ -49,8 +50,21 @@ import {
 import {
   findMentorCandidatesForAspirant,
   getHermesOverview,
+  getOverdueConsultationExcerpts,
+  getSchemeUnlockBottlenecks,
+  getSoloAdminActionSummary,
   listAspirantsNeedingAttention,
+  nudgeAssignedMentorForTicket,
+  postDirectorateInterventionNote,
 } from "@worker/services/hermes.service";
+import {
+  approveHermesProposal,
+  batchApproveHermesProposals,
+  generateDeterministicMorningQueue,
+  listHermesProposals,
+  proposeHermesAdminAction,
+  rejectHermesProposal,
+} from "@worker/services/hermes-queue.service";
 import {
   addJourneyEvent,
   assertCanAccessAspirantCase,
@@ -1116,5 +1130,405 @@ describe("FULL 4-ROLE END-TO-END SIMULATION & CHAOS ENGINEERING AUDIT", () => {
     });
     expect(resolvedByGuide.status).toBe("RESOLVED");
     expect(Boolean(resolvedByGuide.last_mentor_response_at)).toBe(true);
+  });
+
+  it("ACT VII — Multi-User Bidirectional Cohort (Aspirant<->Guide<->SME), Area 14/15 Telemetry & 2-Concurrent-Admin Collision Safety", async () => {
+    const { sim, client, actors } = seedEcosystem();
+
+    // Seed an additional profile-ready unassigned Aspirant C + 2 active Tamil Nadu funding schemes
+    const aspCId = "cccccccc-1111-4000-8000-000000000099";
+    sim.tables.profiles.push({
+      id: aspCId,
+      email: "founder.c@example.com",
+      full_name: "Founder C (Coimbatore)",
+      role: "aspirant",
+      district: "Coimbatore",
+      state: "Tamil Nadu",
+      is_active: true,
+      account_status: "ACTIVE",
+      created_at: new Date(Date.now() - 5 * 86400_000).toISOString(),
+      profile_data: {
+        personal: { gender: "Female", education: "B.Tech", experience_years: "4", social_category: "General" },
+        demographics: { state: "Tamil Nadu", district: "Coimbatore", age: 30 },
+        business: {
+          business_name: "Kongu Precision Tools",
+          sector: "Manufacturing & Engineering",
+          stage: "Revenue / Early Traction",
+          business_type: "Private Limited",
+          description: "Precision CNC components for EV & agri-machinery",
+          problem_statement: "High precision machining lead times in Tier-2 Tamil Nadu",
+          target_customers: "OEM manufacturers",
+          assistance_goal: "Capital Subsidy / Machinery",
+          quantum_range: "Rs 25L - Rs 1Cr",
+        },
+        statutory: { is_udyam_registered: true, is_gst_registered: true },
+        case_workflow_hub: {
+          actions: [
+            { id: "act-1", title: "Submit CMA Report", status: "TODO", due_date: "2024-01-01" },
+          ],
+          documents: [
+            { id: "doc-1", title: "DPR_v2.pdf", review_status: "UNDER_REVIEW" },
+          ],
+          sessions: [
+            { id: "sess-1", title: "Bankability Prep", status: "COMPLETED", aspirant_pulse: "FEELING_STUCK" },
+            { id: "sess-2", title: "DIC Mock Interview", status: "SCHEDULED", aspirant_pulse: null },
+          ],
+          mentor_brief: { sme_referral_status: "REQUESTED" },
+        },
+      },
+    });
+    sim.tables.user_roles.push({ id: crypto.randomUUID(), user_id: aspCId, role: "aspirant", status: "active" });
+
+    sim.tables.schemes.push(
+      {
+        id: "SCH-TN-NEEDS",
+        name: "Tamil Nadu NEEDS (New Entrepreneur-cum-Enterprise Development Scheme)",
+        agency: "DIC Tamil Nadu",
+        scheme_type: "State Govt",
+        category_type: "Grant / Subsidy",
+        amount: "Up to Rs 75 Lakhs subsidy",
+        sectors: ["Food Processing & Agribusiness", "Manufacturing & Engineering"],
+        state_scope: "Tamil Nadu",
+        geography: "Tamil Nadu",
+        is_active: true,
+        red_flags: ["Second-hand machinery is not eligible"],
+        hidden_agenda: ["DIC district panel prioritizes local job creation"],
+      },
+      {
+        id: "SCH-CENTRAL-PMEGP",
+        name: "PMEGP (Prime Minister's Employment Generation Programme)",
+        agency: "KVIC / DIC",
+        scheme_type: "Central Govt",
+        category_type: "Subsidy",
+        amount: "Up to Rs 50 Lakhs (Manufacturing)",
+        sectors: ["All Sectors"],
+        state_scope: "All India",
+        geography: "All India",
+        is_active: true,
+        red_flags: ["Existing units cannot apply"],
+        hidden_agenda: ["Bank branch service-area match critical"],
+      }
+    );
+
+    // Connect Aspirant A with Guide A + SME Clear (leaving Aspirant B & C unassigned to verify bottlenecks)
+    await assignGuide(client, { aspirantId: IDS.aspA, guideId: IDS.guideA, adminId: IDS.admin });
+    await assignSme(client, { aspirantId: IDS.aspA, smeId: IDS.smeClear, adminId: IDS.admin });
+
+    // 1. Bidirectional Flow #1: Aspirant A -> Guide A (fast 6-hour reply -> drives median_response_hours!)
+    const fastTicket = await createAspirantConsultation(client, actors.aspA, {
+      subject: "NEEDS Project Cost Structure",
+      message: "Should we include working capital in the DPR?",
+      priority: "MEDIUM",
+      category: "SCHEME_APPLICATION",
+      targetRole: "guide",
+      assignedGuideId: IDS.guideA,
+    });
+    const createdSixHoursAgo = new Date(Date.now() - 6 * 3600_000).toISOString();
+    const fastRow = sim.tables.help_requests.find((t) => t.id === fastTicket.id)!;
+    fastRow.created_at = createdSixHoursAgo;
+    await mentorRespondConsultation(client, actors.guideA, fastTicket.id, {
+      mentorRole: "guide",
+      newStatus: "WAITING_ON_ASPIRANT",
+      response: "Yes — include 1 cycle working capital margin in the CMA sheet.",
+    });
+
+    // 2. Bidirectional Flow #2: Guide A -> Aspirant A (Proactive Check-In, <48h routine chat)
+    const proactiveGuideChat = await createMentorInitiatedConsultation(client, actors.guideA, {
+      aspirantId: IDS.aspA,
+      mentorRole: "guide",
+      subject: "Weekly Milestone Check-In",
+      message: "Hi Founder A, checking how your FSSAI lab test went.",
+      priority: "MEDIUM",
+      category: "GENERAL",
+    });
+    expect(proactiveGuideChat.request_type).toBe("mentor_initiated");
+
+    // 3. Bidirectional Flow #3: SME Clear -> Aspirant A (Fresh <12h routine chat — MUST NOT appear in >=48h overdue queue!)
+    const freshSmeChat = await createMentorInitiatedConsultation(client, actors.smeClear, {
+      aspirantId: IDS.aspA,
+      mentorRole: "sme",
+      subject: "Fresh FSSAI Form B Draft",
+      message: "Routine fresh SME message that must stay private under 48h.",
+      priority: "MEDIUM",
+      category: "COMPLIANCE",
+    });
+    expect(freshSmeChat.target_role).toBe("sme");
+
+    // 4. Bidirectional Flow #4: Aspirant A -> SME Clear (Stalled 72h with embedded phone & email PII!)
+    const overdueSmeTicket = await createAspirantConsultation(client, actors.aspA, {
+      subject: "Urgent GST & FSSAI Filing Doubt",
+      message: "Please call me on 9840123456 or email private.founder@example.com about HSN code.",
+      priority: "HIGH",
+      category: "COMPLIANCE",
+      targetRole: "sme",
+      assignedSmeId: IDS.smeClear,
+    });
+    const stale72hIso = new Date(Date.now() - 72 * 3600_000).toISOString();
+    const overdueRow = sim.tables.help_requests.find((t) => t.id === overdueSmeTicket.id)!;
+    overdueRow.created_at = stale72hIso;
+    overdueRow.updated_at = stale72hIso;
+
+    // Verify MCP Tool #11 (getOverdueConsultationExcerpts):
+    // - Includes ONLY the >=48h overdue SME thread
+    // - Excludes fresh <48h Guide & SME chats
+    // - Scrubs both phone number & email address!
+    const overdueRes = await getOverdueConsultationExcerpts(client, 48);
+    expect(overdueRes.overdue_count).toBe(1);
+    expect(overdueRes.items[0].id).toBe(overdueSmeTicket.id);
+    expect(overdueRes.items[0].hours_since_update).toBeGreaterThanOrEqual(71);
+    expect(overdueRes.items[0].opening_excerpt).toContain("[redacted-phone]");
+    expect(overdueRes.items[0].opening_excerpt).toContain("[redacted-email]");
+    expect(overdueRes.items[0].opening_excerpt).not.toContain("9840123456");
+    expect(overdueRes.items[0].opening_excerpt).not.toContain("private.founder@example.com");
+    expect(overdueRes.items.some((i) => i.id === freshSmeChat.id)).toBe(false);
+    expect(overdueRes.items.some((i) => i.id === proactiveGuideChat.id)).toBe(false);
+
+    // Verify MCP Tool #12 (getSchemeUnlockBottlenecks) & Command Strip (getSoloAdminActionSummary)
+    const [bottlenecks, commandStrip] = await Promise.all([
+      getSchemeUnlockBottlenecks(client),
+      getSoloAdminActionSummary(client),
+    ]);
+    expect(bottlenecks.total_ready_without_releases).toBeGreaterThanOrEqual(2);
+    expect(bottlenecks.ventures.some((v) => v.aspirant_id === aspCId && v.top_2_schemes.length > 0)).toBe(true);
+    expect(commandStrip.overdue_chats_48h).toBe(1);
+    expect(commandStrip.unassigned_guides).toBeGreaterThanOrEqual(2); // aspB + aspC
+    expect(commandStrip.pending_ndas).toBeGreaterThanOrEqual(1); // guidePendingNda
+    expect(commandStrip.pending_sme_referrals).toBe(1);
+    expect(commandStrip.feeling_stuck_pulses).toBe(1);
+
+    // Verify Area 15 Grafana Telemetry: median_mentor_response_hours + Case Hub Execution Health!
+    const env: WorkerEnv = {
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "sb_pub",
+      SUPABASE_SECRET_KEY: "sb_sec",
+      SOLE_ADMIN_EMAIL: "fulcrumindia1@gmail.com",
+      SOLE_ADMIN_UUID: IDS.admin,
+      APP_BASE_URL: "https://fulcrum-3-version.fulcrumindia1.workers.dev",
+      HERMES_READ_KEY: "test-hermes-key-32-chars-minimum",
+    };
+    const telemetry = await getGrafanaTelemetry(client, env, "30d");
+    expect(telemetry.median_mentor_response_hours).toBeGreaterThanOrEqual(5.5);
+    expect(telemetry.median_mentor_response_hours).toBeLessThanOrEqual(6.5);
+    const guideACard = telemetry.mentor_caseload.find((m) => m.id === IDS.guideA && m.role === "guide");
+    expect(guideACard?.median_response_hours).toBeGreaterThanOrEqual(5.5);
+    expect(telemetry.case_hub_telemetry.overdue_actions).toBe(1);
+    expect(telemetry.case_hub_telemetry.pending_vault_reviews).toBe(1);
+    expect(telemetry.case_hub_telemetry.completed_sessions).toBe(1);
+    expect(telemetry.case_hub_telemetry.scheduled_sessions).toBe(1);
+    expect(telemetry.case_hub_telemetry.pending_sme_referrals).toBe(1);
+    expect(telemetry.case_hub_telemetry.feeling_stuck_warnings).toBe(1);
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 2-CONCURRENT-ADMIN SAME-CREDENTIALS COLLISION TESTS
+    // Simulates Admin Laptop #1 & Admin Laptop #2 signed in simultaneously as
+    // fulcrumindia1@gmail.com acting on the exact same records!
+    // ═══════════════════════════════════════════════════════════════════════
+    const adminSession1 = { ...actors.admin };
+    const adminSession2 = { ...actors.admin };
+
+    // Collision Test 1: Simultaneous Directorate Intervention Note on same overdue thread
+    const beforeNoteSlaTs = overdueRow.last_mentor_response_at ?? null;
+    const note1 = await postDirectorateInterventionNote(client, adminSession1, overdueSmeTicket.id, {
+      note: "Directorate checking in — please confirm HSN classification today.",
+      expectedUpdatedAt: stale72hIso,
+    });
+    expect(String(note1.admin_response)).toContain("[Directorate Intervention · Fulcrum Support]");
+    expect(note1.last_mentor_response_at ?? null).toBe(beforeNoteSlaTs); // SLA clock untouched!
+
+    // Admin Laptop #2 still holds stale72hIso -> MUST cleanly receive 409 CONCURRENT_ADMIN_EDIT!
+    await expect(
+      postDirectorateInterventionNote(client, adminSession2, overdueSmeTicket.id, {
+        note: "Duplicate concurrent note from Laptop 2",
+        expectedUpdatedAt: stale72hIso,
+      })
+    ).rejects.toMatchObject({ status: 409, code: "CONCURRENT_ADMIN_EDIT" });
+
+    // Collision Test 2: Simultaneous 1-Click Mentor Nudge on same overdue thread -> 6h deduplication!
+    const smeNotifsBefore = sim.tables.notifications.filter((n) => n.user_id === IDS.smeClear).length;
+    const nudge1 = await nudgeAssignedMentorForTicket(client, adminSession1, overdueSmeTicket.id);
+    const nudge2 = await nudgeAssignedMentorForTicket(client, adminSession2, overdueSmeTicket.id);
+    expect(nudge1.nudged).toBe(true);
+    expect(nudge1.already_nudged).toBe(false);
+    expect(nudge2.nudged).toBe(false);
+    expect(nudge2.already_nudged).toBe(true);
+    const smeNotifsAfter = sim.tables.notifications.filter((n) => n.user_id === IDS.smeClear).length;
+    expect(smeNotifsAfter - smeNotifsBefore).toBe(1); // Exactly ONE reminder sent, zero double-spam!
+
+    // Collision Test 3: Simultaneous Guide Assignment on unassigned Aspirant C with expectedExistingIds: []
+    await assignGuide(client, {
+      aspirantId: aspCId,
+      guideId: IDS.guideA,
+      adminId: adminSession1.id,
+      mode: "replace",
+      expectedExistingIds: [],
+    });
+    await expect(
+      assignGuide(client, {
+        aspirantId: aspCId,
+        guideId: IDS.guideB,
+        adminId: adminSession2.id,
+        mode: "replace",
+        expectedExistingIds: [],
+      })
+    ).rejects.toMatchObject({ status: 409, code: "CONCURRENT_ADMIN_ASSIGNMENT" });
+    // Verify Guide A was NOT silently overwritten by Laptop #2!
+    const finalAspCMentors = await getAspirantMentors(client, aspCId);
+    expect(finalAspCMentors.guides.map((g) => g.id)).toEqual([IDS.guideA]);
+  });
+
+  it("ACT VIII — Hermes Draft & Approve Queue: Staging-Only Guarantee, Deduplication, 2-Admin Atomic Claim, Scheme Publishing & Batch Approve", async () => {
+    const { sim, client, actors } = seedEcosystem();
+    // Ensure hermes_action_queue table exists in simulator
+    sim.tables.hermes_action_queue = [];
+
+    await assignGuide(client, { aspirantId: IDS.aspA, guideId: IDS.guideA, adminId: IDS.admin });
+    const overdueTicket = await createAspirantConsultation(client, actors.aspA, {
+      subject: "PMFME Collateral Question",
+      message: "Need clarity on CGTMSE guarantee fee.",
+      priority: "HIGH",
+      category: "SCHEME_APPLICATION",
+      targetRole: "guide",
+      assignedGuideId: IDS.guideA,
+    });
+    const staleIso = new Date(Date.now() - 80 * 3600_000).toISOString();
+    const row = sim.tables.help_requests.find((t) => t.id === overdueTicket.id)!;
+    row.created_at = staleIso;
+    row.updated_at = staleIso;
+
+    // 1. STAGING-ONLY GUARANTEE: Hermes calls propose_admin_action -> ZERO live DB changes before Admin approves!
+    const relCountBefore = sim.tables.relationships.length;
+    const schemesBefore = sim.tables.schemes.length;
+    const notifsBefore = sim.tables.notifications.length;
+
+    const pAssign1 = await proposeHermesAdminAction(client, {
+      action_type: "ASSIGN_GUIDE",
+      priority: "HIGH",
+      confidence_score: 94,
+      title: "Assign Guide B to Unassigned Founder B",
+      rationale: "Top match by sector & district with 0 active load.",
+      evidence: ["NDA Verified", "Same district"],
+      payload: {
+        aspirant_id: IDS.aspB,
+        mentor_id: IDS.guideB,
+        mode: "replace",
+        expected_existing_ids: [],
+        fit_score: 94,
+      },
+    });
+    expect(pAssign1.deduplicated).toBe(false);
+
+    // 2. DEDUPLICATION: Submitting the exact same proposal updates existing PENDING card (no spam!)
+    const pAssignDup = await proposeHermesAdminAction(client, {
+      action_type: "ASSIGN_GUIDE",
+      priority: "HIGH",
+      confidence_score: 96,
+      title: "Assign Guide B to Unassigned Founder B (Updated)",
+      rationale: "Refreshed fit score 96/100.",
+      evidence: ["NDA Verified"],
+      payload: {
+        aspirant_id: IDS.aspB,
+        mentor_id: IDS.guideB,
+        mode: "replace",
+        expected_existing_ids: [],
+        fit_score: 96,
+      },
+    });
+    expect(pAssignDup.deduplicated).toBe(true);
+    expect(pAssignDup.proposal.id).toBe(pAssign1.proposal.id);
+
+    // 3. Reject malicious javascript: URL inside DRAFT_SCHEME
+    await expect(
+      proposeHermesAdminAction(client, {
+        action_type: "DRAFT_SCHEME",
+        title: "Bad Scheme",
+        rationale: "XSS URL test",
+        payload: { name: "Evil Scheme", application_url: "javascript:alert(1)" },
+      })
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_SCHEME_URL" });
+
+    // 4. Stage valid Directorate Note, Nudge Mentor, and Scrapling-discovered Govt Scheme
+    const pNote = await proposeHermesAdminAction(client, {
+      action_type: "POST_DIRECTORATE_NOTE",
+      priority: "HIGH",
+      confidence_score: 90,
+      title: "Step in on 80h overdue CGTMSE ticket",
+      rationale: "Stalled past 48h SLA.",
+      payload: {
+        ticket_id: overdueTicket.id,
+        note: "Hermes initial draft note",
+        expected_updated_at: staleIso,
+      },
+    });
+    const pNudge = await proposeHermesAdminAction(client, {
+      action_type: "NUDGE_MENTOR",
+      priority: "MEDIUM",
+      confidence_score: 91,
+      title: "Nudge Guide A on overdue thread",
+      rationale: "Reminder to reply on CGTMSE fee.",
+      payload: { ticket_id: overdueTicket.id },
+    });
+    const pScheme = await proposeHermesAdminAction(client, {
+      action_type: "DRAFT_SCHEME",
+      priority: "MEDIUM",
+      confidence_score: 88,
+      title: "Add StartupTN TANSEED 2027 Cohort",
+      rationale: "Discovered via Scrapling on startuptn.in.",
+      payload: {
+        name: "StartupTN TANSEED 2027 Grant",
+        agency: "StartupTN",
+        amount: "Up to Rs 15 Lakhs Equity-Free Grant",
+        state_scope: "Tamil Nadu",
+        application_url: "https://startuptn.in/tanseed",
+      },
+    });
+
+    // Verify ZERO live mutations happened during staging!
+    expect(sim.tables.relationships.length).toBe(relCountBefore);
+    expect(sim.tables.schemes.length).toBe(schemesBefore);
+    expect(sim.tables.notifications.length).toBe(notifsBefore);
+
+    // 5. 2-ADMIN ATOMIC CLAIM: Admin 1 approves ASSIGN_GUIDE -> Admin 2 gets 409 PROPOSAL_ALREADY_PROCESSED!
+    await approveHermesProposal(client, actors.admin, pAssign1.proposal.id);
+    expect((await getAspirantMentors(client, IDS.aspB)).guides.map((g) => g.id)).toEqual([IDS.guideB]);
+    await expect(
+      approveHermesProposal(client, { ...actors.admin }, pAssign1.proposal.id)
+    ).rejects.toMatchObject({ status: 409, code: "PROPOSAL_ALREADY_PROCESSED" });
+
+    // 6. Admin edits draft note before approving -> transparently stamped [Directorate Intervention · Fulcrum Support]
+    await approveHermesProposal(client, actors.admin, pNote.proposal.id, {
+      overrideNote: "Edited by Admin: Please share CGTMSE circular PDF by Friday.",
+    });
+    const updatedTicketRow = sim.tables.help_requests.find((t) => t.id === overdueTicket.id)!;
+    expect(String(updatedTicketRow.admin_response)).toContain("[Directorate Intervention · Fulcrum Support]");
+    expect(String(updatedTicketRow.admin_response)).toContain("Edited by Admin: Please share CGTMSE circular PDF by Friday.");
+    expect(updatedTicketRow.last_mentor_response_at ?? null).toBeNull();
+
+    // 7. BATCH APPROVE (1k–10k Scale Velocity): Approve NUDGE_MENTOR + DRAFT_SCHEME + already-approved ID in ONE call!
+    const batchRes = await batchApproveHermesProposals(client, actors.admin, [
+      pNudge.proposal.id,
+      pScheme.proposal.id,
+      pAssign1.proposal.id, // Already processed -> must count as conflict_skipped!
+    ]);
+    expect(batchRes.approved_count).toBe(2);
+    expect(batchRes.conflict_skipped_count).toBe(1);
+    expect(batchRes.failed_count).toBe(0);
+    expect(sim.tables.schemes.some((s) => s.name === "StartupTN TANSEED 2027 Grant")).toBe(true);
+
+    // 8. Reject & Morning Autopilot Draft Generator check
+    const pExtra = await proposeHermesAdminAction(client, {
+      action_type: "NUDGE_MENTOR",
+      title: "Dismiss test card",
+      rationale: "Testing reject flow",
+      payload: { ticket_id: overdueTicket.id },
+    });
+    const rejected = await rejectHermesProposal(client, actors.admin, pExtra.proposal.id, "Handled via phone call");
+    expect(rejected.status).toBe("REJECTED");
+
+    const listed = await listHermesProposals(client, "ALL");
+    expect(listed.counts.approved).toBe(4);
+    expect(listed.counts.rejected).toBe(1);
+
+    const autoRes = await generateDeterministicMorningQueue(client);
+    expect(autoRes.generated_at).toBeTruthy();
   });
 });

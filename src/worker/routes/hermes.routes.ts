@@ -8,8 +8,16 @@
 // =============================================================================
 
 import { Hono } from "hono";
+import {
+  approveHermesProposalSchema,
+  batchApproveHermesProposalsSchema,
+  createHermesProposalSchema,
+  directorateInterventionNoteSchema,
+  directorateMentorNudgeSchema,
+  rejectHermesProposalSchema,
+} from "@shared/schemas/validation";
 import type { AppVariables, WorkerEnv } from "../lib/env";
-import { AppError, logAudit, ok } from "../lib/errors";
+import { AppError, logAudit, ok, parseJsonBody } from "../lib/errors";
 import { createAdminClient } from "../lib/supabase";
 import { applyAuthRateLimit, requireAuth, requireSoleAdmin } from "../middleware/auth";
 import {
@@ -21,9 +29,22 @@ import {
   getHermesOverview,
   getMentorWorkloadSummary,
   getMonthlyInstitutionalReport,
+  getOverdueConsultationExcerpts,
+  getSchemeUnlockBottlenecks,
+  getSoloAdminActionSummary,
   HERMES_EXCLUDED_PRIVACY_CATEGORIES,
   listAspirantsNeedingAttention,
+  nudgeAssignedMentorForTicket,
+  postDirectorateInterventionNote,
 } from "../services/hermes.service";
+import {
+  approveHermesProposal,
+  batchApproveHermesProposals,
+  generateDeterministicMorningQueue,
+  listHermesProposals,
+  proposeHermesAdminAction,
+  rejectHermesProposal,
+} from "../services/hermes-queue.service";
 import { getSanitizedWorkflowSignalsForHermes } from "../services/mentorship-workflows.service";
 import { getGrafanaTelemetry, type TelemetryRange } from "../services/telemetry.service";
 
@@ -110,6 +131,43 @@ const MCP_TOOLS = [
     name: "get_case_workflow_signals",
     description: "Returns sanitized aggregate counts of overdue action items, scheduled 1-on-1 mentorship calls, documents awaiting review, pending SME referrals, and Feeling Stuck early-warning pulses.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_overdue_consultation_excerpts",
+    description: "Returns PII-scrubbed excerpts strictly for unresolved consultations stalled >=48h (routine <48h chats, private mentor notes, directives, and complaints remain strictly excluded).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        min_hours: { type: "number", description: "Minimum stall age in hours (clamped >= 48)" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_scheme_unlock_bottlenecks",
+    description: "Lists profile-ready (>=60%) entrepreneurs with zero formally released schemes, grouped by assigned Guide backlog along with their top 2 deterministic funding scheme matches.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "propose_admin_action",
+    description: "STAGING-ONLY DRAFT TOOL: Queues a PENDING action card (ASSIGN_GUIDE, ASSIGN_SME, POST_DIRECTORATE_NOTE, NUDGE_MENTOR, or DRAFT_SCHEME) into Area 14's Human-in-the-Loop Draft Queue. Executes ZERO live mutations until the Sole Administrator clicks Approve.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action_type: {
+          type: "string",
+          enum: ["ASSIGN_GUIDE", "ASSIGN_SME", "POST_DIRECTORATE_NOTE", "NUDGE_MENTOR", "DRAFT_SCHEME"],
+        },
+        priority: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] },
+        confidence_score: { type: "number", description: "0-100 confidence score" },
+        title: { type: "string", description: "Concise card title" },
+        rationale: { type: "string", description: "Plain-English explanation citing live evidence" },
+        evidence: { type: "array", items: { type: "string" } },
+        payload: { type: "object", description: "Action-specific arguments validated server-side" },
+      },
+      required: ["action_type", "title", "rationale", "payload"],
+      additionalProperties: false,
+    },
   },
 ] as const;
 
@@ -240,6 +298,33 @@ hermesMcpRoutes.post("/", async (c) => {
       case "get_case_workflow_signals":
         toolResult = await getSanitizedWorkflowSignalsForHermes(adminClient);
         break;
+      case "get_overdue_consultation_excerpts": {
+        const rawHours = Number(args.min_hours ?? 48);
+        const safeMinHours = Number.isFinite(rawHours) ? Math.max(48, Math.min(720, Math.floor(rawHours))) : 48;
+        toolResult = await getOverdueConsultationExcerpts(adminClient, safeMinHours);
+        break;
+      }
+      case "get_scheme_unlock_bottlenecks":
+        toolResult = await getSchemeUnlockBottlenecks(adminClient);
+        break;
+      case "propose_admin_action": {
+        const parsed = createHermesProposalSchema.safeParse(args);
+        if (!parsed.success) {
+          return c.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32602,
+                message: `Invalid proposal arguments: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
+              },
+            },
+            400
+          );
+        }
+        toolResult = await proposeHermesAdminAction(adminClient, parsed.data, "hermes_mcp");
+        break;
+      }
       default:
         return c.json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown read-only tool: ${toolName}` } }, 404);
     }
@@ -301,6 +386,105 @@ hermesAdminRoutes.get("/match-candidates/:aspirantId", async (c) => {
 hermesAdminRoutes.get("/monthly-report", async (c) => {
   const report = await getMonthlyInstitutionalReport(c.get("adminClient"));
   return ok(c, report);
+});
+
+hermesAdminRoutes.get("/command-strip", async (c) => {
+  const summary = await getSoloAdminActionSummary(c.get("adminClient"));
+  return ok(c, summary);
+});
+
+hermesAdminRoutes.get("/intervention-queue", async (c) => {
+  const rawHours = Number(c.req.query("minHours") || 48);
+  const minHours = Number.isFinite(rawHours) ? Math.max(24, Math.min(720, Math.floor(rawHours))) : 48;
+  const admin = c.get("adminClient");
+  const [overdue, schemeBottlenecks] = await Promise.all([
+    getOverdueConsultationExcerpts(admin, minHours),
+    getSchemeUnlockBottlenecks(admin),
+  ]);
+  return ok(c, {
+    overdue,
+    scheme_bottlenecks: schemeBottlenecks,
+  });
+});
+
+hermesAdminRoutes.post("/intervene/:ticketId/note", async (c) => {
+  const ticketId = c.req.param("ticketId")!;
+  const body = await parseJsonBody(c, directorateInterventionNoteSchema);
+  const updated = await postDirectorateInterventionNote(
+    c.get("adminClient"),
+    c.get("actor")!,
+    ticketId,
+    { note: body.note, expectedUpdatedAt: body.expected_updated_at }
+  );
+  return ok(c, updated);
+});
+
+hermesAdminRoutes.post("/intervene/:ticketId/nudge", async (c) => {
+  const ticketId = c.req.param("ticketId")!;
+  let customMessage: string | undefined;
+  try {
+    const body = await parseJsonBody(c, directorateMentorNudgeSchema);
+    customMessage = body.custom_message;
+  } catch {
+    customMessage = undefined;
+  }
+  const result = await nudgeAssignedMentorForTicket(
+    c.get("adminClient"),
+    c.get("actor")!,
+    ticketId,
+    customMessage
+  );
+  return ok(c, result);
+});
+
+// ── Hermes Draft & Approve Action Queue Endpoints (Sole Admin Only) ──
+hermesAdminRoutes.get("/queue", async (c) => {
+  const rawStatus = (c.req.query("status") || "PENDING").toUpperCase();
+  const status =
+    rawStatus === "PENDING" || rawStatus === "APPROVED" || rawStatus === "REJECTED" || rawStatus === "FAILED" || rawStatus === "ALL"
+      ? rawStatus
+      : "PENDING";
+  const data = await listHermesProposals(c.get("adminClient"), status);
+  return ok(c, data);
+});
+
+hermesAdminRoutes.post("/queue/generate-drafts", async (c) => {
+  const res = await generateDeterministicMorningQueue(c.get("adminClient"));
+  return ok(c, res);
+});
+
+hermesAdminRoutes.post("/queue/batch-approve", async (c) => {
+  const body = await parseJsonBody(c, batchApproveHermesProposalsSchema);
+  const res = await batchApproveHermesProposals(c.get("adminClient"), c.get("actor")!, body.proposal_ids);
+  return ok(c, res);
+});
+
+hermesAdminRoutes.post("/queue/:id/approve", async (c) => {
+  const id = c.req.param("id")!;
+  let body: { override_note?: string; review_note?: string } = {};
+  try {
+    body = await parseJsonBody(c, approveHermesProposalSchema);
+  } catch {
+    body = {};
+  }
+  const res = await approveHermesProposal(c.get("adminClient"), c.get("actor")!, id, {
+    overrideNote: body.override_note,
+    reviewNote: body.review_note,
+  });
+  return ok(c, res);
+});
+
+hermesAdminRoutes.post("/queue/:id/reject", async (c) => {
+  const id = c.req.param("id")!;
+  let reason = "Dismissed by Directorate";
+  try {
+    const body = await parseJsonBody(c, rejectHermesProposalSchema);
+    reason = body.reason;
+  } catch {
+    // default reason
+  }
+  const res = await rejectHermesProposal(c.get("adminClient"), c.get("actor")!, id, reason);
+  return ok(c, res);
 });
 
 hermesAdminRoutes.get("/telemetry", async (c) => {

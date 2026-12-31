@@ -123,7 +123,7 @@ export async function getGrafanaTelemetry(
     adminClient.from("relationships").select("aspirant_id, guide_id, guide_ids, sme_id, sme_ids, status").eq("status", "active"),
     adminClient
       .from("help_requests")
-      .select("id, aspirant_id, status, priority, category, target_role, assigned_guide_id, assigned_sme_id, request_type, created_at, updated_at"),
+      .select("id, aspirant_id, status, priority, category, target_role, assigned_guide_id, assigned_sme_id, request_type, created_at, updated_at, last_mentor_response_at"),
     adminClient
       .from("scheme_releases")
       .select("id, aspirant_id, scheme_id, status, application_stage, released_at, updated_at"),
@@ -363,9 +363,19 @@ export async function getGrafanaTelemetry(
     district: string;
     active_caseload: number;
     open_consultations: number;
+    median_response_hours: number | null;
     utilization_tier: "available" | "moderate" | "overloaded";
     has_sla_alert: boolean;
   }> = [];
+
+  const allResponseLatencies: number[] = [];
+  const computeMedian = (nums: number[]): number | null => {
+    if (nums.length === 0) return null;
+    const sorted = [...nums].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const med = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    return Number(med.toFixed(1));
+  };
 
   for (const [pool, role] of [[guides, "guide"], [smes, "sme"]] as const) {
     for (const m of pool) {
@@ -373,11 +383,25 @@ export async function getGrafanaTelemetry(
         const ids = getAssignedIds(r);
         return role === "guide" ? ids.guideIds.includes(m.id) : ids.smeIds.includes(m.id);
       }).length;
-      const openChats = consultationTickets.filter(
+      const myTickets = consultationTickets.filter(
         (t) =>
-          t.status !== "RESOLVED" &&
-          ((role === "guide" && t.assigned_guide_id === m.id) || (role === "sme" && t.assigned_sme_id === m.id))
-      ).length;
+          (role === "guide" && t.assigned_guide_id === m.id) || (role === "sme" && t.assigned_sme_id === m.id)
+      );
+      const openChats = myTickets.filter((t) => t.status !== "RESOLVED").length;
+
+      const mentorLatencies: number[] = [];
+      for (const tk of myTickets) {
+        if (tk.request_type === "mentor_initiated") continue;
+        if (!tk.last_mentor_response_at || !tk.created_at) continue;
+        const cMs = Date.parse(String(tk.created_at));
+        const rMs = Date.parse(String(tk.last_mentor_response_at));
+        if (!Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs) {
+          const hrs = Math.min(720, (rMs - cMs) / (1000 * 3600));
+          mentorLatencies.push(hrs);
+          allResponseLatencies.push(hrs);
+        }
+      }
+
       const hasAlert = inactivityLogs.some(
         (l) => l.mentor_id === m.id && l.mentor_role === role && l.status !== "RESOLVED"
       );
@@ -388,12 +412,55 @@ export async function getGrafanaTelemetry(
         district: m.district || "Tamil Nadu",
         active_caseload: caseload,
         open_consultations: openChats,
+        median_response_hours: computeMedian(mentorLatencies),
         utilization_tier: caseload >= 8 ? "overloaded" : caseload >= 4 ? "moderate" : "available",
         has_sla_alert: hasAlert,
       });
     }
   }
   mentorCaseload.sort((a, b) => b.active_caseload - a.active_caseload || b.open_consultations - a.open_consultations);
+
+  // ── 4B. Live Case Hub Execution Health Telemetry (Zero extra DB queries) ──
+  const todayIsoDate = new Date(nowMs).toISOString().slice(0, 10);
+  const caseHubTelemetry = {
+    overdue_actions: 0,
+    open_actions: 0,
+    pending_vault_reviews: 0,
+    total_vault_documents: 0,
+    scheduled_sessions: 0,
+    completed_sessions: 0,
+    pending_sme_referrals: 0,
+    feeling_stuck_warnings: 0,
+  };
+  for (const a of aspirants) {
+    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+      | {
+          actions?: Array<{ status?: string; due_date?: string | null }>;
+          documents?: Array<{ review_status?: string }>;
+          sessions?: Array<{ status?: string; aspirant_pulse?: string | null }>;
+          mentor_brief?: { sme_referral_status?: string };
+        }
+      | undefined;
+    if (!hub) continue;
+    for (const act of hub.actions || []) {
+      if (act.status !== "VERIFIED") {
+        caseHubTelemetry.open_actions++;
+        if (act.due_date && act.due_date < todayIsoDate) caseHubTelemetry.overdue_actions++;
+      }
+    }
+    for (const doc of hub.documents || []) {
+      caseHubTelemetry.total_vault_documents++;
+      if (doc.review_status === "UNDER_REVIEW") caseHubTelemetry.pending_vault_reviews++;
+    }
+    for (const sess of hub.sessions || []) {
+      if (sess.status === "COMPLETED") caseHubTelemetry.completed_sessions++;
+      else if (sess.status === "SCHEDULED" || sess.status === "CONFIRMED") caseHubTelemetry.scheduled_sessions++;
+      if (sess.aspirant_pulse === "FEELING_STUCK") caseHubTelemetry.feeling_stuck_warnings++;
+    }
+    if (hub.mentor_brief?.sme_referral_status === "REQUESTED") {
+      caseHubTelemetry.pending_sme_referrals++;
+    }
+  }
 
   // ── 5. IT / SRE / InfoSec Telemetry ──
   const slaAging = [
@@ -509,6 +576,8 @@ export async function getGrafanaTelemetry(
     scheme_catalogue: schemeCatalogueStats,
     district_supply_demand: districtSupplyDemand,
     mentor_caseload: mentorCaseload.slice(0, 16),
+    median_mentor_response_hours: computeMedian(allResponseLatencies),
+    case_hub_telemetry: caseHubTelemetry,
     sector_distribution: Object.entries(sectorMap)
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value),

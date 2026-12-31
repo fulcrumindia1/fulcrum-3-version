@@ -94,9 +94,21 @@ interface TelemetryPayload {
     district: string;
     active_caseload: number;
     open_consultations: number;
+    median_response_hours: number | null;
     utilization_tier: "available" | "moderate" | "overloaded";
     has_sla_alert: boolean;
   }>;
+  median_mentor_response_hours: number | null;
+  case_hub_telemetry: {
+    overdue_actions: number;
+    open_actions: number;
+    pending_vault_reviews: number;
+    total_vault_documents: number;
+    scheduled_sessions: number;
+    completed_sessions: number;
+    pending_sme_referrals: number;
+    feeling_stuck_warnings: number;
+  };
   sector_distribution: Array<{ name: string; value: number }>;
   stage_distribution: Array<{ name: string; value: number }>;
   profile_readiness_histogram: Array<{ label: string; count: number; tone: "success" | "info" | "warning" | "danger" }>;
@@ -280,50 +292,62 @@ export function AdminAnalyticsPage() {
         </div>
       </div>
 
-      {/* ── Row 1: 6 Precision Grafana Threshold Gauges ── */}
+      {/* ── Row 1: 6 Clickable Drill-Down Grafana Threshold Gauges ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <SemiGaugeCard
-          label="Guide Coverage"
-          value={data.gauges.guide_coverage_pct}
-          sublabel={`${data.headline.active_guides} active Guides`}
-          goodThreshold={85}
-          warnThreshold={65}
-        />
-        <SemiGaugeCard
-          label="SME Coverage"
-          value={data.gauges.sme_coverage_pct}
-          sublabel={`${data.headline.active_smes} active SMEs`}
-          goodThreshold={60}
-          warnThreshold={30}
-        />
-        <SemiGaugeCard
-          label="Avg Readiness"
-          value={data.gauges.avg_profile_readiness_pct}
-          sublabel={`${data.headline.active_aspirants} active ventures`}
-          goodThreshold={70}
-          warnThreshold={50}
-        />
-        <SemiGaugeCard
-          label="Chat Resolution"
-          value={data.gauges.consultation_resolution_pct}
-          sublabel={`${data.headline.open_consultations} open / ${data.headline.total_consultations}`}
-          goodThreshold={75}
-          warnThreshold={45}
-        />
-        <SemiGaugeCard
-          label="NDA Compliance"
-          value={data.gauges.nda_compliance_pct}
-          sublabel={`${data.it_telemetry.governance_health.pending_nda_grants} pending NDA`}
-          goodThreshold={90}
-          warnThreshold={75}
-        />
-        <SemiGaugeCard
-          label="Scheme Adoption"
-          value={data.gauges.scheme_adoption_pct}
-          sublabel={`${data.headline.released_schemes} formal releases`}
-          goodThreshold={60}
-          warnThreshold={25}
-        />
+        <Link to="/admin/hermes?tab=matching" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to assign Guides in Area 14 Matchmaker">
+          <SemiGaugeCard
+            label="Guide Coverage"
+            value={data.gauges.guide_coverage_pct}
+            sublabel={`${data.headline.active_guides} active Guides · Act →`}
+            goodThreshold={85}
+            warnThreshold={65}
+          />
+        </Link>
+        <Link to="/admin/assignments" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to manage Domain SME assignments">
+          <SemiGaugeCard
+            label="SME Coverage"
+            value={data.gauges.sme_coverage_pct}
+            sublabel={`${data.headline.active_smes} active SMEs · Manage →`}
+            goodThreshold={60}
+            warnThreshold={30}
+          />
+        </Link>
+        <Link to="/admin/hermes?tab=attention" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to review incomplete venture profiles">
+          <SemiGaugeCard
+            label="Avg Readiness"
+            value={data.gauges.avg_profile_readiness_pct}
+            sublabel={`${data.headline.active_aspirants} active ventures · Triage →`}
+            goodThreshold={70}
+            warnThreshold={50}
+          />
+        </Link>
+        <Link to="/admin/hermes?tab=intervention" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to inspect & intervene on overdue >48h chats">
+          <SemiGaugeCard
+            label="Chat Resolution"
+            value={data.gauges.consultation_resolution_pct}
+            sublabel={`${data.headline.open_consultations} open / ${data.headline.total_consultations} · Intervene →`}
+            goodThreshold={75}
+            warnThreshold={45}
+          />
+        </Link>
+        <Link to="/admin/legal" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to inspect Pending NDA agreements">
+          <SemiGaugeCard
+            label="NDA Compliance"
+            value={data.gauges.nda_compliance_pct}
+            sublabel={`${data.it_telemetry.governance_health.pending_nda_grants} pending NDA · Legal →`}
+            goodThreshold={90}
+            warnThreshold={75}
+          />
+        </Link>
+        <Link to="/admin/hermes?tab=intervention" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to view Guides ready to release schemes">
+          <SemiGaugeCard
+            label="Scheme Adoption"
+            value={data.gauges.scheme_adoption_pct}
+            sublabel={`${data.headline.released_schemes} releases · Bottlenecks →`}
+            goodThreshold={60}
+            warnThreshold={25}
+          />
+        </Link>
       </div>
 
       {/* ── Row 2: Main Grafana Time-Series Activity Panel ── */}
@@ -497,9 +521,16 @@ export function AdminAnalyticsPage() {
         </GrafanaPanel>
 
         <GrafanaPanel
-          title="Mentor Caseload & Capacity Utilization"
+          title="Mentor Caseload & Response-Time SLA"
           subtitle="Green: Available (0–3) · Amber: Moderate (4–7) · Rose: Overloaded (8+)"
           accent="bg-amber-500"
+          badge={
+            data.median_mentor_response_hours !== null && data.median_mentor_response_hours !== undefined ? (
+              <Badge variant={data.median_mentor_response_hours <= 24 ? "success" : data.median_mentor_response_hours <= 48 ? "warning" : "danger"}>
+                Median Reply: {data.median_mentor_response_hours}h
+              </Badge>
+            ) : undefined
+          }
           actions={
             <Link to="/admin/assignments" className="text-[11px] font-bold text-primary hover:underline">
               Rebalance →
@@ -527,10 +558,23 @@ export function AdminAnalyticsPage() {
                         <span className="text-[11px] text-muted-foreground hidden sm:inline">· {m.district}</span>
                         {m.has_sla_alert && <Badge variant="danger">SLA Alert</Badge>}
                       </div>
-                      <div className="font-mono text-[11px] shrink-0">
+                      <div className="font-mono text-[11px] shrink-0 flex items-center gap-1.5">
+                        {m.median_response_hours !== null && m.median_response_hours !== undefined && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                              m.median_response_hours <= 24
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : m.median_response_hours <= 48
+                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                            }`}
+                          >
+                            {m.median_response_hours}h SLA
+                          </span>
+                        )}
                         <strong className="text-foreground">{m.active_caseload} cases</strong>
                         {m.open_consultations > 0 && (
-                          <span className="ml-1.5 text-amber-600 dark:text-amber-400">({m.open_consultations} open)</span>
+                          <span className="text-amber-600 dark:text-amber-400">({m.open_consultations} open)</span>
                         )}
                       </div>
                     </div>
@@ -563,6 +607,66 @@ export function AdminAnalyticsPage() {
           <HistogramColumnChart buckets={data.profile_readiness_histogram} unit="entrepreneurs" />
         </GrafanaPanel>
       </div>
+
+      {/* ── Row 5B: Case Hub & 1-on-1 Mentorship Execution Health ── */}
+      {data.case_hub_telemetry && (
+        <GrafanaPanel
+          title="Case Hub & 1-on-1 Mentorship Execution Health"
+          subtitle="Live bespoke action plans, document vault reviews, 1-on-1 calls, SME referrals, and quiet 'Feeling Stuck' early warnings"
+          accent="bg-teal-500"
+          badge={
+            data.case_hub_telemetry.feeling_stuck_warnings > 0 ? (
+              <Badge variant="danger">{data.case_hub_telemetry.feeling_stuck_warnings} Feeling Stuck</Badge>
+            ) : (
+              <Badge variant="success">No Drop-Off Alerts</Badge>
+            )
+          }
+          actions={
+            <Link to="/admin/hermes?tab=intervention" className="text-[11px] font-bold text-primary hover:underline">
+              Open Intervention Queue →
+            </Link>
+          }
+        >
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Overdue / Open Tasks</div>
+              <div className={`font-mono text-lg font-black mt-0.5 ${data.case_hub_telemetry.overdue_actions > 0 ? "text-rose-600 dark:text-rose-400" : "text-foreground"}`}>
+                {data.case_hub_telemetry.overdue_actions} <span className="text-xs font-semibold text-muted-foreground">/ {data.case_hub_telemetry.open_actions}</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Vault Awaiting Review</div>
+              <div className={`font-mono text-lg font-black mt-0.5 ${data.case_hub_telemetry.pending_vault_reviews > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
+                {data.case_hub_telemetry.pending_vault_reviews} <span className="text-xs font-semibold text-muted-foreground">/ {data.case_hub_telemetry.total_vault_documents} docs</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">1-on-1 Calls Scheduled</div>
+              <div className="font-mono text-lg font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
+                {data.case_hub_telemetry.scheduled_sessions}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">1-on-1 Calls Completed</div>
+              <div className="font-mono text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {data.case_hub_telemetry.completed_sessions}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Pending SME Referrals</div>
+              <div className={`font-mono text-lg font-black mt-0.5 ${data.case_hub_telemetry.pending_sme_referrals > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
+                {data.case_hub_telemetry.pending_sme_referrals}
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 p-3">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Feeling Stuck Pulses</div>
+              <div className={`font-mono text-lg font-black mt-0.5 ${data.case_hub_telemetry.feeling_stuck_warnings > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                {data.case_hub_telemetry.feeling_stuck_warnings}
+              </div>
+            </div>
+          </div>
+        </GrafanaPanel>
+      )}
 
       {/* ── Row 6: Full IT Department / SRE / InfoSec Observability Cockpit ── */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

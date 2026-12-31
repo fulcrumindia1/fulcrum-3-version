@@ -93,7 +93,7 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { result: { tools: Array<{ name: string }> } };
     const names = body.result.tools.map((t) => t.name);
-    expect(names.length).toBe(10);
+    expect(names.length).toBe(13);
 
     const forbiddenWritePattern = /^(create|update|delete|assign|unassign|revoke|suspend|archive|send|write|mutate|drop|exec)/i;
     for (const name of names) {
@@ -103,6 +103,9 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
     expect(names).toContain("get_aspirant_scheme_matches");
     expect(names).toContain("get_monthly_institutional_report");
     expect(names).toContain("get_case_workflow_signals");
+    expect(names).toContain("get_overdue_consultation_excerpts");
+    expect(names).toContain("get_scheme_unlock_bottlenecks");
+    expect(names).toContain("propose_admin_action");
   });
 
   it("rejects unknown/unauthorized tool calls with JSON-RPC -32601", async () => {
@@ -132,6 +135,9 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
     for (const path of [
       "/api/v1/hermes/status",
       "/api/v1/hermes/attention",
+      "/api/v1/hermes/command-strip",
+      "/api/v1/hermes/intervention-queue",
+      "/api/v1/hermes/queue?status=PENDING",
       "/api/v1/hermes/monthly-report",
       "/api/v1/hermes/telemetry?range=30d",
       "/api/v1/hermes/export/aspirants?format=json",
@@ -139,7 +145,21 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
       const res = await app.request(path, { method: "GET" }, BASE_ENV);
       expect(res.status).toBe(401);
     }
-    const testMcpRes = await app.request("/api/v1/hermes/test-mcp", { method: "POST" }, BASE_ENV);
-    expect(testMcpRes.status).toBe(401);
+    for (const postPath of [
+      "/api/v1/hermes/test-mcp",
+      "/api/v1/hermes/intervene/00000000-0000-4000-8000-000000000001/note",
+      "/api/v1/hermes/intervene/00000000-0000-4000-8000-000000000001/nudge",
+      "/api/v1/hermes/queue/generate-drafts",
+      "/api/v1/hermes/queue/batch-approve",
+      "/api/v1/hermes/queue/00000000-0000-4000-8000-000000000001/approve",
+      "/api/v1/hermes/queue/00000000-0000-4000-8000-000000000001/reject",
+    ]) {
+      const postRes = await app.request(
+        postPath,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: "test" }) },
+        BASE_ENV
+      );
+      expect(postRes.status).toBe(401);
+    }
   });
 });

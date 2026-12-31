@@ -9,18 +9,20 @@
 //   Tab 5: Personal Secure PC Hermes Setup (Live MCP endpoint + copy-paste config.yaml)
 // =============================================================================
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  BellRing,
   BookOpen,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Copy,
   Database,
   Download,
@@ -28,15 +30,20 @@ import {
   FileJson,
   FileSpreadsheet,
   Handshake,
+  Inbox,
   Landmark,
   Lock,
+  MessageSquareWarning,
   Printer,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sparkles,
   Terminal,
   UserCheck,
   Users,
+  Wand2,
+  X,
   Zap,
 } from "lucide-react";
 import type { ProfileRow } from "@shared/types/database";
@@ -210,7 +217,117 @@ interface MonthlyReportResponse {
   }>;
 }
 
-type HermesTab = "attention" | "matching" | "report" | "exports" | "setup";
+type HermesTab = "queue" | "attention" | "intervention" | "matching" | "report" | "exports" | "setup";
+
+interface HermesQueueProposal {
+  id: string;
+  action_type: "ASSIGN_GUIDE" | "ASSIGN_SME" | "POST_DIRECTORATE_NOTE" | "NUDGE_MENTOR" | "DRAFT_SCHEME";
+  status: "PENDING" | "APPROVED" | "REJECTED" | "FAILED";
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  confidence_score: number;
+  title: string;
+  rationale: string;
+  evidence: string[];
+  payload: Record<string, unknown>;
+  source: string;
+  created_at: string;
+  updated_at: string;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+interface HermesQueueResponse {
+  storage_mode: "sql_table" | "profile_fallback";
+  counts: { pending: number; approved: number; rejected: number; failed: number };
+  items: HermesQueueProposal[];
+}
+
+interface CommandStripSummary {
+  data_as_of: string;
+  unassigned_guides: number;
+  overdue_chats_48h: number;
+  pending_ndas: number;
+  pending_sme_referrals: number;
+  feeling_stuck_pulses: number;
+  open_directives: number;
+  open_complaints: number;
+  pending_scheme_reviews: number;
+  ready_for_scheme_release: number;
+}
+
+interface OverdueExcerptItem {
+  id: string;
+  aspirant_id: string;
+  aspirant_name: string;
+  business_name: string;
+  district: string;
+  assigned_mentor_id: string | null;
+  assigned_mentor_name: string;
+  target_role: "guide" | "sme";
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  hours_since_update: number;
+  updated_at: string;
+  opening_excerpt: string;
+  latest_mentor_excerpt: string;
+  latest_aspirant_excerpt: string;
+  latest_directorate_note: string;
+  recently_nudged_at: string | null;
+}
+
+interface InterventionQueueResponse {
+  overdue: {
+    data_as_of: string;
+    threshold_hours: number;
+    privacy_notice: string;
+    overdue_count: number;
+    items: OverdueExcerptItem[];
+  };
+  scheme_bottlenecks: {
+    data_as_of: string;
+    total_ready_without_releases: number;
+    by_guide_backlog: Array<{
+      guide_id: string | null;
+      guide_name: string;
+      ready_without_release: number;
+    }>;
+    ventures: Array<{
+      aspirant_id: string;
+      display_name: string;
+      business_name: string;
+      sector: string;
+      district: string;
+      completion_pct: number;
+      assigned_guide_id: string | null;
+      assigned_guide_name: string;
+      eligible_schemes_count: number;
+      top_2_schemes: Array<{ scheme_id: string; name: string; match_score: number; amount: string }>;
+    }>;
+  };
+}
+
+const VALID_HERMES_TABS: readonly HermesTab[] = [
+  "queue",
+  "attention",
+  "intervention",
+  "matching",
+  "report",
+  "exports",
+  "setup",
+];
+
+const PROPOSAL_TYPE_META: Record<
+  HermesQueueProposal["action_type"],
+  { label: string; variant: "success" | "brand" | "info" | "warning" | "danger" }
+> = {
+  ASSIGN_GUIDE: { label: "Assign Guide", variant: "success" },
+  ASSIGN_SME: { label: "Assign SME", variant: "brand" },
+  POST_DIRECTORATE_NOTE: { label: "Directorate Note", variant: "info" },
+  NUDGE_MENTOR: { label: "Nudge Mentor", variant: "warning" },
+  DRAFT_SCHEME: { label: "New Scheme Draft", variant: "brand" },
+};
 
 const REASON_LABELS: Record<AttentionItem["reasons"][number], { label: string; variant: "danger" | "warning" | "info" | "brand" }> = {
   no_guide: { label: "No Guide Assigned", variant: "danger" },
@@ -262,8 +379,26 @@ const EXPORT_DATASETS = [
 export function AdminHermesPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<HermesTab>("attention");
+  const initialTabParam = searchParams.get("tab") as HermesTab | null;
+  const [tab, setTabState] = useState<HermesTab>(
+    initialTabParam && VALID_HERMES_TABS.includes(initialTabParam) ? initialTabParam : "attention"
+  );
+  const setTab = (next: HermesTab) => {
+    setTabState(next);
+    const updated = new URLSearchParams(searchParams);
+    updated.set("tab", next);
+    setSearchParams(updated, { replace: true });
+  };
+
+  useEffect(() => {
+    const paramTab = searchParams.get("tab") as HermesTab | null;
+    if (paramTab && VALID_HERMES_TABS.includes(paramTab) && paramTab !== tab) {
+      setTabState(paramTab);
+    }
+  }, [searchParams, tab]);
+
   const [reasonFilter, setReasonFilter] = useState<string>("CRITICAL");
   const [selectedAspirantId, setSelectedAspirantId] = useState<string>("");
   const [approveTarget, setApproveTarget] = useState<{
@@ -271,8 +406,19 @@ export function AdminHermesPage() {
     aspirantName: string;
     mentor: MentorCandidate;
     hasExisting: boolean;
+    expectedExistingIds: string[];
   } | null>(null);
   const [assignBusy, setAssignBusy] = useState(false);
+  const [noteTarget, setNoteTarget] = useState<OverdueExcerptItem | null>(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [nudgingId, setNudgingId] = useState<string | null>(null);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [queueStatus, setQueueStatus] = useState<"PENDING" | "APPROVED" | "REJECTED" | "FAILED" | "ALL">("PENDING");
+  const [selectedQueueIds, setSelectedQueueIds] = useState<string[]>([]);
+  const [draftOverrides, setDraftOverrides] = useState<Record<string, string>>({});
+  const [queueBusyId, setQueueBusyId] = useState<string | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [generatingDrafts, setGeneratingDrafts] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [mcpTestBusy, setMcpTestBusy] = useState(false);
@@ -290,11 +436,37 @@ export function AdminHermesPage() {
   const { data: statusData, isLoading: statusLoading, refetch: refetchStatus } = useQuery<HermesStatusResponse>({
     queryKey: ["hermes", "status"],
     queryFn: () => api.get<HermesStatusResponse>("/hermes/status"),
+    refetchOnWindowFocus: true,
+    staleTime: 20_000,
+  });
+
+  const { data: commandStrip } = useQuery<CommandStripSummary>({
+    queryKey: ["hermes", "command-strip"],
+    queryFn: () => api.get<CommandStripSummary>("/hermes/command-strip"),
+    refetchOnWindowFocus: true,
+    staleTime: 15_000,
   });
 
   const { data: attentionData, isLoading: attentionLoading, refetch: refetchAttention } = useQuery<AttentionResponse>({
     queryKey: ["hermes", "attention"],
     queryFn: () => api.get<AttentionResponse>("/hermes/attention"),
+    refetchOnWindowFocus: true,
+    staleTime: 20_000,
+  });
+
+  const { data: interventionData, isLoading: interventionLoading } = useQuery<InterventionQueueResponse>({
+    queryKey: ["hermes", "intervention-queue"],
+    queryFn: () => api.get<InterventionQueueResponse>("/hermes/intervention-queue?minHours=48"),
+    enabled: tab === "intervention",
+    refetchOnWindowFocus: true,
+    staleTime: 15_000,
+  });
+
+  const { data: queueData, isLoading: queueLoading } = useQuery<HermesQueueResponse>({
+    queryKey: ["hermes", "queue", queueStatus],
+    queryFn: () => api.get<HermesQueueResponse>(`/hermes/queue?status=${queueStatus}`),
+    refetchOnWindowFocus: true,
+    staleTime: 10_000,
   });
 
   const { data: aspirantsRes } = useQuery({
@@ -310,6 +482,7 @@ export function AdminHermesPage() {
     queryKey: ["hermes", "match-candidates", effectiveAspirantId],
     queryFn: () => api.get<MatchCandidatesResponse>(`/hermes/match-candidates/${effectiveAspirantId}`),
     enabled: Boolean(effectiveAspirantId) && tab === "matching",
+    refetchOnWindowFocus: true,
   });
 
   const { data: reportData, isLoading: reportLoading } = useQuery<MonthlyReportResponse>({
@@ -390,6 +563,7 @@ export function AdminHermesPage() {
         aspirant_id: approveTarget.aspirantId,
         mentor_id: approveTarget.mentor.mentor_id,
         mode: approveTarget.hasExisting ? "add" : "replace",
+        expected_existing_ids: approveTarget.expectedExistingIds,
         notes:
           note?.trim() ||
           `Approved via Area 14 Hermes Matchmaker (Fit Score ${approveTarget.mentor.fit_score}/100: ${approveTarget.mentor.evidence.slice(0, 2).join("; ")})`,
@@ -403,13 +577,197 @@ export function AdminHermesPage() {
       await queryClient.invalidateQueries({ queryKey: ["hermes"] });
       await queryClient.invalidateQueries({ queryKey: ["admin", "metrics"] });
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setApproveTarget(null);
+        await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+      }
       toast({
         type: "error",
-        title: "Assignment blocked",
+        title: err instanceof ApiClientError && err.status === 409 ? "Concurrent Admin Update Detected" : "Assignment blocked",
         description: err instanceof ApiClientError ? err.message : "Could not complete assignment.",
       });
     } finally {
       setAssignBusy(false);
+    }
+  };
+
+  const handleNudgeMentor = async (item: OverdueExcerptItem) => {
+    setNudgingId(item.id);
+    try {
+      const res = await api.post<{
+        nudged: boolean;
+        already_nudged: boolean;
+        message: string;
+      }>(`/hermes/intervene/${item.id}/nudge`, {});
+      toast({
+        type: res.already_nudged ? "info" : "success",
+        title: res.already_nudged ? "Already Nudged Recently (6h Cooldown)" : `Nudged ${item.assigned_mentor_name}`,
+        description: res.message,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["hermes", "intervention-queue"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Could not nudge mentor",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setNudgingId(null);
+    }
+  };
+
+  const handlePostDirectorateNote = async (note?: string) => {
+    if (!noteTarget || !note?.trim()) return;
+    setNoteBusy(true);
+    try {
+      await api.post(`/hermes/intervene/${noteTarget.id}/note`, {
+        note: note.trim(),
+        expected_updated_at: noteTarget.updated_at,
+      });
+      toast({
+        type: "success",
+        title: "Directorate Intervention Note Posted",
+        description: `Stamped transparently as Fulcrum Support on "${noteTarget.subject}" and notified both parties.`,
+      });
+      setNoteTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setNoteTarget(null);
+        await queryClient.invalidateQueries({ queryKey: ["hermes", "intervention-queue"] });
+      }
+      toast({
+        type: "error",
+        title: err instanceof ApiClientError && err.status === 409 ? "Thread Updated by Another Admin" : "Could not post note",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  const handleResolveStaleThread = async (item: OverdueExcerptItem) => {
+    setResolvingId(item.id);
+    try {
+      await api.post(`/consultations/${item.id}/status`, { status: "RESOLVED" });
+      toast({
+        type: "success",
+        title: "Consultation Marked Resolved",
+        description: `"${item.subject}" has been closed cleanly.`,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Could not resolve consultation",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const handleGenerateMorningDrafts = async () => {
+    setGeneratingDrafts(true);
+    try {
+      const res = await api.post<{ created_count: number; deduplicated_count: number; total_drafted: number }>(
+        "/hermes/queue/generate-drafts",
+        {}
+      );
+      toast({
+        type: "success",
+        title: `Prepared ${res.created_count} New Draft Cards`,
+        description:
+          res.deduplicated_count > 0
+            ? `${res.deduplicated_count} existing pending cards refreshed. Review and click Approve.`
+            : "Ready for 1-click Directorate approval.",
+      });
+      setQueueStatus("PENDING");
+      await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Could not generate drafts",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setGeneratingDrafts(false);
+    }
+  };
+
+  const handleApproveQueuedProposal = async (item: HermesQueueProposal) => {
+    setQueueBusyId(item.id);
+    try {
+      const override = draftOverrides[item.id]?.trim();
+      await api.post(`/hermes/queue/${item.id}/approve`, {
+        override_note: override || undefined,
+      });
+      toast({
+        type: "success",
+        title: "Draft Approved & Executed",
+        description: item.title,
+      });
+      setSelectedQueueIds((prev) => prev.filter((id) => id !== item.id));
+      await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin", "metrics"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: err instanceof ApiClientError && err.status === 409 ? "Already Processed Concurrently" : "Approval failed",
+        description: err instanceof ApiClientError ? err.message : "Could not execute draft.",
+      });
+      await queryClient.invalidateQueries({ queryKey: ["hermes", "queue"] });
+    } finally {
+      setQueueBusyId(null);
+    }
+  };
+
+  const handleRejectQueuedProposal = async (item: HermesQueueProposal) => {
+    setQueueBusyId(item.id);
+    try {
+      await api.post(`/hermes/queue/${item.id}/reject`, { reason: "Dismissed in Area 14 Draft Queue" });
+      toast({ type: "info", title: "Draft Dismissed", description: item.title });
+      setSelectedQueueIds((prev) => prev.filter((id) => id !== item.id));
+      await queryClient.invalidateQueries({ queryKey: ["hermes", "queue"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Could not dismiss draft",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setQueueBusyId(null);
+    }
+  };
+
+  const handleBatchApproveSelected = async () => {
+    if (selectedQueueIds.length === 0) return;
+    setBatchBusy(true);
+    try {
+      const res = await api.post<{
+        approved_count: number;
+        conflict_skipped_count: number;
+        failed_count: number;
+      }>("/hermes/queue/batch-approve", { proposal_ids: selectedQueueIds });
+      toast({
+        type: res.failed_count > 0 ? "info" : "success",
+        title: `Batch Executed: ${res.approved_count} Approved`,
+        description:
+          res.conflict_skipped_count > 0 || res.failed_count > 0
+            ? `${res.conflict_skipped_count} already handled concurrently · ${res.failed_count} failed.`
+            : "All selected drafts executed cleanly and logged to the Audit Trail.",
+      });
+      setSelectedQueueIds([]);
+      await queryClient.invalidateQueries({ queryKey: ["hermes"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin", "metrics"] });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Batch approval failed",
+        description: err instanceof ApiClientError ? err.message : "Request failed.",
+      });
+    } finally {
+      setBatchBusy(false);
     }
   };
 
@@ -489,7 +847,7 @@ You connect ONLY through the read-only MCP server \`fulcrum_readonly\`.
 ## Your Mission
 Help the Sole Platform Administrator triage entrepreneurs, recommend verified Guide/SME matches, surface consultation delays, evaluate deterministic funding scheme readiness, and draft executive reports.
 
-## Available Read-Only Tools (Use These — NEVER Guess)
+## Available MCP Tools (12 Read-Only + 1 Staging-Only Draft Tool — NEVER Guess)
 1. \`get_institutional_overview\` — Live KPI counts & sector/district/stage distributions.
 2. \`list_aspirants_needing_attention\` — All flagged ventures (no Guide, chats >48h, profile <60%, stalled >14d).
 3. \`list_unassigned_aspirants\` — Active ventures currently missing a Dedicated Guide.
@@ -499,6 +857,10 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
 7. \`get_consultation_backlog\` — Open consultation threads sorted by age in hours.
 8. \`get_aspirant_scheme_matches\` — Runs FULCRUM's exact 179-scheme rules engine for an entrepreneur.
 9. \`get_monthly_institutional_report\` — Factual coverage metrics & bottlenecks.
+10. \`get_case_workflow_signals\` — Aggregate Case Hub health (overdue tasks, vault reviews, 1-on-1 calls, pending SME referrals, Feeling Stuck pulses).
+11. \`get_overdue_consultation_excerpts\` — PII-scrubbed excerpts strictly for open consultations stalled >=48h (routine <48h chats stay private).
+12. \`get_scheme_unlock_bottlenecks\` — Profile-ready (>=60%) ventures with 0 released schemes, grouped by Guide backlog + top 2 scheme matches.
+13. \`propose_admin_action\` — **STAGING-ONLY DRAFT QUEUE**: drops ready-to-approve cards (\`ASSIGN_GUIDE\`, \`ASSIGN_SME\`, \`POST_DIRECTORATE_NOTE\`, \`NUDGE_MENTOR\`, or \`DRAFT_SCHEME\`) into Area 14's Approve Queue. Executes ZERO live changes until the Administrator clicks Approve!
 
 ## Non-Negotiable Safety & Accuracy Rules
 1. **Strictly Read-Only / Human-in-the-Loop**: You recommend actions; the Administrator clicks "Approve & Assign" inside Area 14.
@@ -510,9 +872,9 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
   const starterPrompts = [
     {
       id: "p-triage",
-      title: "Morning Urgent Triage",
+      title: "Morning Overdue & Urgent Triage",
       prompt:
-        "Call list_aspirants_needing_attention and get_consultation_backlog. Give me a crisp executive table of ONLY Critical cases (no Guide assigned OR consultation open >48h), sorted by urgency, with exact recommended next steps.",
+        "Call get_overdue_consultation_excerpts and list_aspirants_needing_attention. Summarize WHY each >48h consultation is stuck and draft a polite 2-sentence Directorate Intervention Note for the top 5 most urgent threads.",
     },
     {
       id: "p-match",
@@ -536,7 +898,7 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
       id: "p-schemes",
       title: "Funding Pipeline Bottlenecks",
       prompt:
-        "Call list_aspirants_needing_attention and pick the top 5 entrepreneurs with profile >=60% and 0 released schemes. Call get_aspirant_scheme_matches for each and list the top 2 highest-scoring government schemes their Guide should evaluate immediately.",
+        "Call get_scheme_unlock_bottlenecks. Group our profile-ready (>=60%) entrepreneurs with 0 released schemes by their assigned Guide and list the exact top 2 government schemes each Guide should evaluate and release today.",
     },
     {
       id: "p-audit",
@@ -628,11 +990,144 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
         </div>
       </div>
 
+      {/* ── Unified "Waiting on Admin Today" Solo-Admin Command Strip ── */}
+      {commandStrip && (
+        <div className="rounded-2xl border border-border bg-card px-4 py-3 shadow-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              <Zap className="h-3.5 w-3.5 text-primary" />
+              Waiting on Directorate Today · 1-Click Command Strip
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Multi-Admin Concurrency Protected · Click any counter to act
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("queue")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                (queueData?.counts.pending ?? 0) > 0
+                  ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              <span>Draft Approve Queue</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{queueData?.counts.pending ?? 0}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("matching")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                commandStrip.unassigned_guides > 0
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>Unassigned Guides</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.unassigned_guides}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("intervention")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                commandStrip.overdue_chats_48h > 0
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <MessageSquareWarning className="h-3.5 w-3.5" />
+              <span>Chats &gt;48h</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.overdue_chats_48h}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("intervention")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                commandStrip.ready_for_scheme_release > 0
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Landmark className="h-3.5 w-3.5" />
+              <span>Ready for Schemes</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.ready_for_scheme_release}</span>
+            </button>
+
+            <Link
+              to="/admin/legal"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                commandStrip.pending_ndas > 0
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>Pending NDAs</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.pending_ndas}</span>
+            </Link>
+
+            <Link
+              to="/admin/assignments"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                commandStrip.pending_sme_referrals > 0
+                  ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>SME Referrals</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.pending_sme_referrals}</span>
+            </Link>
+
+            <Link
+              to="/admin/aspirants"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                commandStrip.feeling_stuck_pulses > 0
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>Feeling Stuck</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.feeling_stuck_pulses}</span>
+            </Link>
+
+            <Link
+              to="/admin/directives"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                commandStrip.open_directives > 0
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>Directives</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.open_directives}</span>
+            </Link>
+
+            <Link
+              to="/admin/complaints"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                commandStrip.open_complaints > 0
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>Complaints</span>
+              <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">{commandStrip.open_complaints}</span>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* ── Navigation Sub-Tabs ── */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-card p-1.5">
         {(
           [
+            { id: "queue", label: "Approve Queue", count: queueData?.counts.pending, icon: <Inbox className="h-3.5 w-3.5" /> },
             { id: "attention", label: "Attention & Triage", count: attentionData?.total_flagged, icon: <AlertTriangle className="h-3.5 w-3.5" /> },
+            { id: "intervention", label: "Live Intervention", count: commandStrip?.overdue_chats_48h, icon: <MessageSquareWarning className="h-3.5 w-3.5" /> },
             { id: "matching", label: "Mentor Matchmaker", icon: <Handshake className="h-3.5 w-3.5" /> },
             { id: "report", label: "Monthly Report", icon: <BarChart3 className="h-3.5 w-3.5" /> },
             { id: "exports", label: "Clean Data Exports", icon: <Download className="h-3.5 w-3.5" /> },
@@ -663,6 +1158,238 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
           </button>
         ))}
       </div>
+
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {/* TAB 0: HERMES DRAFT & APPROVE QUEUE (80% HEAVY-LIFTING INBOX)       */}
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {tab === "queue" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-primary/25 bg-primary/[0.05] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-black text-primary">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                Hermes Draft &amp; Approve Queue · Human-in-the-Loop 80/20 Autopilot
+                {queueData?.storage_mode && (
+                  <Badge variant={queueData.storage_mode === "sql_table" ? "success" : "info"}>
+                    {queueData.storage_mode === "sql_table" ? "10k-Scale SQL Table" : "Instant Mode (Optional 014 SQL)"}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-foreground/85 leading-relaxed">
+                Hermes (<code className="font-mono text-[11px]">propose_admin_action</code>) or the Morning Autopilot pre-builds Guide matches,
+                polite overdue nudges, Directorate notes, and newly discovered government schemes here.{" "}
+                <strong className="text-foreground">Zero live changes occur until you click Approve</strong> (or Batch Approve high-confidence cards in 1 click).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                loading={generatingDrafts}
+                onClick={() => void handleGenerateMorningDrafts()}
+              >
+                <Wand2 className="h-3.5 w-3.5" /> Auto-Generate Today&apos;s Drafts
+              </Button>
+            </div>
+          </div>
+
+          {/* Status Filter Strip + Batch Approval Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "PENDING", label: `Pending (${queueData?.counts.pending ?? 0})` },
+                  { id: "APPROVED", label: `Approved (${queueData?.counts.approved ?? 0})` },
+                  { id: "REJECTED", label: `Dismissed (${queueData?.counts.rejected ?? 0})` },
+                  { id: "FAILED", label: `Failed (${queueData?.counts.failed ?? 0})` },
+                  { id: "ALL", label: "All" },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setQueueStatus(f.id);
+                    setSelectedQueueIds([]);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    queueStatus === f.id
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "border border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {queueStatus === "PENDING" && (queueData?.items.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const highConf = (queueData?.items || [])
+                      .filter((i) => i.status === "PENDING" && i.confidence_score >= 85)
+                      .map((i) => i.id);
+                    setSelectedQueueIds(highConf.length > 0 ? highConf : (queueData?.items || []).map((i) => i.id));
+                  }}
+                >
+                  Select High-Confidence (&ge;85%)
+                </Button>
+                {selectedQueueIds.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    loading={batchBusy}
+                    onClick={() => void handleBatchApproveSelected()}
+                  >
+                    <Check className="h-3.5 w-3.5" /> Approve Selected ({selectedQueueIds.length})
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {queueLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : !queueData?.items.length ? (
+            <EmptyState
+              icon={<Inbox className="h-6 w-6 text-primary" />}
+              title={queueStatus === "PENDING" ? "Draft Queue Is Clear" : `No ${queueStatus.toLowerCase()} proposals yet`}
+              description={
+                queueStatus === "PENDING"
+                  ? "Click 'Auto-Generate Today's Drafts' above or let Hermes cron push morning recommendations via propose_admin_action."
+                  : "Processed proposals will appear here with full audit timestamps."
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {queueData.items.map((item) => {
+                const typeMeta = PROPOSAL_TYPE_META[item.action_type];
+                const isPending = item.status === "PENDING";
+                const isChecked = selectedQueueIds.includes(item.id);
+                const editableInitial =
+                  item.action_type === "POST_DIRECTORATE_NOTE"
+                    ? String(item.payload.note || "")
+                    : item.action_type === "NUDGE_MENTOR"
+                      ? String(item.payload.custom_message || "")
+                      : "";
+                const showEditableDraft =
+                  isPending && (item.action_type === "POST_DIRECTORATE_NOTE" || item.action_type === "NUDGE_MENTOR");
+
+                return (
+                  <Card key={item.id} className={isChecked ? "border-primary ring-1 ring-primary/30" : ""}>
+                    <CardContent className="p-4 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          {isPending && (
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              aria-label={`Select ${item.title}`}
+                              onChange={(e) =>
+                                setSelectedQueueIds((prev) =>
+                                  e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)
+                                )
+                              }
+                              className="mt-1 h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant={typeMeta.variant}>{typeMeta.label}</Badge>
+                              <Badge variant={item.priority === "HIGH" ? "danger" : item.priority === "MEDIUM" ? "warning" : "info"}>
+                                {item.priority}
+                              </Badge>
+                              <Badge variant={item.confidence_score >= 85 ? "success" : "default"}>
+                                {item.confidence_score}% Confidence
+                              </Badge>
+                              <Badge variant="default">
+                                {item.source === "hermes_mcp" ? "Hermes AI" : "Morning Autopilot"}
+                              </Badge>
+                              {!isPending && (
+                                <Badge variant={item.status === "APPROVED" ? "success" : item.status === "FAILED" ? "danger" : "default"}>
+                                  {item.status}
+                                </Badge>
+                              )}
+                            </div>
+                            <h4 className="text-sm font-black text-foreground break-words">{item.title}</h4>
+                            <p className="text-xs text-muted-foreground leading-relaxed break-words">{item.rationale}</p>
+                          </div>
+                        </div>
+
+                        {isPending && (
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              loading={queueBusyId === item.id}
+                              onClick={() => void handleApproveQueuedProposal(item)}
+                            >
+                              <Check className="h-3.5 w-3.5" /> Approve &amp; Execute
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={queueBusyId === item.id}
+                              onClick={() => void handleRejectQueuedProposal(item)}
+                            >
+                              <X className="h-3.5 w-3.5" /> Dismiss
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      {item.evidence.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.evidence.map((ev, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/30 px-2 py-0.5 text-[11px] text-foreground/85"
+                            >
+                              <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" />
+                              {ev}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {showEditableDraft && (
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                            Draft Message (Editable Before Sending)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={draftOverrides[item.id] ?? editableInitial}
+                            onChange={(e) =>
+                              setDraftOverrides((prev) => ({ ...prev, [item.id]: e.target.value }))
+                            }
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base sm:text-xs text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </div>
+                      )}
+
+                      {!isPending && item.review_note && (
+                        <div className="text-[11px] text-muted-foreground border-t border-border pt-2">
+                          <strong>Outcome:</strong> {item.review_note}{" "}
+                          {item.reviewed_at && (
+                            <span>· {new Date(item.reviewed_at).toLocaleString("en-IN")}</span>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════════════ */}
       {/* TAB 1: ENTREPRENEURS REQUIRING INSTITUTIONAL ATTENTION              */}
@@ -756,6 +1483,243 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
                 </Card>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {/* TAB 1B: LIVE INTERVENTION QUEUE (OVERDUE >48H CHATS + SCHEME UNLOCK)*/}
+      {/* ═══════════════════════════════════════════════════════════════════ */}
+      {tab === "intervention" && (
+        <div className="space-y-5">
+          {/* Management-by-Exception Privacy & Concurrency Banner */}
+          <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] p-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 max-w-3xl">
+              <div className="flex items-center gap-2 text-xs font-black text-indigo-700 dark:text-indigo-300">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                Management-by-Exception Queue · Strictly Overdue (&ge;48h) Consultations
+              </div>
+              <p className="text-xs text-foreground/85 leading-relaxed">
+                Routine healthy mentor chats (&lt;48h) and private mentor notes stay untouched to preserve mentor trust.
+                Step in transparently when threads stall &ge;48h — every Directorate note is stamped{" "}
+                <strong className="text-foreground">Fulcrum Support</strong>, audited in{" "}
+                <code className="font-mono text-[11px]">activity_log</code>, and concurrency-protected for multi-Admin teams.
+              </p>
+            </div>
+            <Badge variant="brand">
+              {interventionData?.overdue.overdue_count ?? 0} Threads &ge;48h
+            </Badge>
+          </div>
+
+          {interventionLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-36 w-full" />
+              <Skeleton className="h-36 w-full" />
+            </div>
+          ) : (
+            <>
+              {/* Part A: Stalled Consultations */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-rose-500" />
+                    Overdue Consultations Requiring Directorate Action ({interventionData?.overdue.overdue_count ?? 0})
+                  </h3>
+                </div>
+
+                {!interventionData?.overdue.items.length ? (
+                  <EmptyState
+                    icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
+                    title="Zero Overdue Consultations (>48h)"
+                    description="All active mentor conversations are within the 48-hour SLA window."
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 gap-3">
+                    {interventionData.overdue.items.map((item) => (
+                      <Card key={item.id} className="border-rose-500/20">
+                        <CardContent className="p-4 space-y-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="danger">{item.hours_since_update}h Waiting</Badge>
+                                <Badge variant={item.target_role === "sme" ? "brand" : "info"}>
+                                  {item.target_role.toUpperCase()}
+                                </Badge>
+                                <Badge variant={item.priority === "HIGH" || item.priority === "URGENT" ? "danger" : "default"}>
+                                  {item.priority}
+                                </Badge>
+                                {item.recently_nudged_at && (
+                                  <Badge variant="warning">
+                                    Nudged {new Date(item.recently_nudged_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                                  </Badge>
+                                )}
+                              </div>
+                              <h4 className="text-sm font-black text-foreground break-words">{item.subject}</h4>
+                              <p className="text-xs text-muted-foreground">
+                                Entrepreneur: <strong className="text-foreground">{item.aspirant_name}</strong> ({item.business_name} · {item.district}) · Mentor:{" "}
+                                <strong className="text-foreground">{item.assigned_mentor_name}</strong>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Sanitized Thread Excerpts */}
+                          <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-muted/25 p-3 text-xs md:grid-cols-2">
+                            <div className="space-y-0.5">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                                Opening Message (PII-Scrubbed)
+                              </div>
+                              <p className="text-foreground/90 leading-relaxed break-words">
+                                {item.opening_excerpt || "—"}
+                              </p>
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                                Latest Activity
+                              </div>
+                              {item.latest_directorate_note ? (
+                                <p className="text-indigo-700 dark:text-indigo-300 font-medium leading-relaxed break-words">
+                                  {item.latest_directorate_note}
+                                </p>
+                              ) : item.latest_mentor_excerpt ? (
+                                <p className="text-foreground/90 leading-relaxed break-words">
+                                  <strong>Mentor:</strong> {item.latest_mentor_excerpt}
+                                </p>
+                              ) : item.latest_aspirant_excerpt ? (
+                                <p className="text-foreground/90 leading-relaxed break-words">
+                                  <strong>Entrepreneur:</strong> {item.latest_aspirant_excerpt}
+                                </p>
+                              ) : (
+                                <p className="text-rose-600 dark:text-rose-400 font-semibold">
+                                  No mentor reply recorded yet.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 4 One-Click Solo-Admin Action Buttons */}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => setNoteTarget(item)}
+                            >
+                              <Send className="h-3.5 w-3.5" /> Post Directorate Note
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={!item.assigned_mentor_id}
+                              loading={nudgingId === item.id}
+                              onClick={() => void handleNudgeMentor(item)}
+                            >
+                              <BellRing className="h-3.5 w-3.5" /> Nudge Mentor
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              loading={resolvingId === item.id}
+                              onClick={() => void handleResolveStaleThread(item)}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> Mark Resolved
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleJumpToMatcher(item.aspirant_id)}
+                            >
+                              Reassign / Add Co-Mentor <ArrowRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Part B: Scheme Unlock Bottlenecks (Guides With Profile-Ready Ventures & 0 Releases) */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2">
+                      <Landmark className="h-4 w-4 text-primary" />
+                      Scheme Rollout Bottlenecks (Profile &ge;60% · 0 Schemes Released)
+                    </span>
+                    <Badge variant="warning">
+                      {interventionData?.scheme_bottlenecks.total_ready_without_releases ?? 0} Ready Ventures
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* Per-Guide Backlog Summary Pills */}
+                  {(interventionData?.scheme_bottlenecks.by_guide_backlog || []).length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Backlog by Assigned Guide
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {interventionData!.scheme_bottlenecks.by_guide_backlog.slice(0, 10).map((g) => (
+                          <span
+                            key={g.guide_id || "UNASSIGNED"}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/30 px-2.5 py-1 text-xs"
+                          >
+                            <strong className="text-foreground">{g.guide_name}</strong>
+                            <Badge variant={g.guide_id ? "warning" : "danger"}>
+                              {g.ready_without_release} pending
+                            </Badge>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {!interventionData?.scheme_bottlenecks.ventures.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      Every profile-ready entrepreneur has at least one formally released scheme.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {interventionData.scheme_bottlenecks.ventures.slice(0, 12).map((v) => (
+                        <div key={v.aspirant_id} className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-foreground truncate">{v.display_name}</div>
+                              <div className="text-[11px] text-muted-foreground truncate">
+                                {v.business_name} · {v.district} · Guide: <strong className="text-foreground">{v.assigned_guide_name}</strong>
+                              </div>
+                            </div>
+                            <Badge variant="success">{v.completion_pct}% Ready</Badge>
+                          </div>
+                          {v.top_2_schemes.length > 0 && (
+                            <div className="space-y-1">
+                              {v.top_2_schemes.map((s) => (
+                                <div
+                                  key={s.scheme_id}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-1 text-[11px]"
+                                >
+                                  <span className="truncate font-semibold text-foreground">{s.name}</span>
+                                  <Badge variant="brand">{s.match_score}%</Badge>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between pt-0.5 text-[11px]">
+                            <span className="text-muted-foreground">{v.eligible_schemes_count} eligible schemes</span>
+                            <button
+                              type="button"
+                              onClick={() => handleJumpToMatcher(v.aspirant_id)}
+                              className="font-bold text-primary hover:underline cursor-pointer"
+                            >
+                              Open Matchmaker →
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
           )}
         </div>
       )}
@@ -868,6 +1832,7 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
                                   aspirantName: matchData.aspirant.display_name,
                                   mentor: cand,
                                   hasExisting: matchData.aspirant.assigned_guide_ids.length > 0,
+                                  expectedExistingIds: matchData.aspirant.assigned_guide_ids,
                                 })
                               }
                             >
@@ -929,6 +1894,7 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
                                   aspirantName: matchData.aspirant.display_name,
                                   mentor: cand,
                                   hasExisting: matchData.aspirant.assigned_sme_ids.length > 0,
+                                  expectedExistingIds: matchData.aspirant.assigned_sme_ids,
                                 })
                               }
                             >
@@ -1379,12 +2345,12 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
             </CardContent>
           </Card>
 
-          {/* 9 Read-Only MCP Tools Reference */}
+          {/* 13 MCP Tools Reference (12 Read-Only + 1 Staging-Only Draft Queue) */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <span>{statusData?.mcp_tools?.length ?? 10} Strictly Read-Only MCP Tools Exposed to Hermes</span>
-                <Badge variant="success">0 Write / Delete Tools</Badge>
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                <span>{statusData?.mcp_tools?.length ?? 13} MCP Tools Exposed to Hermes (12 Read-Only + 1 Staging Queue)</span>
+                <Badge variant="success">0 Direct Live Write / Delete Tools</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1407,6 +2373,25 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
           </Card>
         </div>
       )}
+
+      {/* ── Transparent Directorate Intervention Note Modal (Optimistic Concurrency Safe) ── */}
+      <ConfirmActionModal
+        open={Boolean(noteTarget)}
+        onOpenChange={(o) => !o && setNoteTarget(null)}
+        title={`Post Official Directorate Note`}
+        description={
+          noteTarget
+            ? `Thread: "${noteTarget.subject}" (${noteTarget.aspirant_name} ↔ ${noteTarget.assigned_mentor_name} · waiting ${noteTarget.hours_since_update}h). Your message will be transparently stamped [Directorate Intervention · Fulcrum Support], audited in activity_log, and sent to both entrepreneur and mentor without altering mentor SLA timestamps.`
+            : ""
+        }
+        confirmLabel="Post Official Note"
+        confirmVariant="primary"
+        requireReason
+        reasonLabel="Directorate Intervention Note"
+        reasonPlaceholder="e.g., Fulcrum Directorate checking in to unblock this thread — please share the requested DPR draft or confirm a 15-minute call slot by tomorrow."
+        loading={noteBusy}
+        onConfirm={(text) => void handlePostDirectorateNote(text)}
+      />
 
       {/* ── Human-in-the-Loop Assignment Confirmation Modal ── */}
       <ConfirmActionModal

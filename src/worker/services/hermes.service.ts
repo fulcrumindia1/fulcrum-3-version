@@ -11,10 +11,13 @@
 // =============================================================================
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { calculateProfileCompletion } from "@shared/domain/profile-completion";
+import { appendThreadedReply, calculateProfileCompletion } from "@shared/domain/profile-completion";
 import { matchAspirantSchemesIntelligent } from "@shared/domain/scheme-matching";
 import { parseJsonStringList } from "@shared/domain/scheme-rules";
 import type { ProfileRow, SchemeRow } from "@shared/types/database";
+import type { VerifiedActor } from "../lib/env";
+import { AppError } from "../lib/errors";
+import { createNotification } from "./notifications.service";
 
 export interface SanitizedAspirantRecord {
   id: string;
@@ -152,7 +155,7 @@ async function loadCoreSnapshot(adminClient: SupabaseClient) {
       adminClient.from("relationships").select("aspirant_id, guide_id, guide_ids, sme_id, sme_ids, status").eq("status", "active"),
       adminClient
         .from("help_requests")
-        .select("id, aspirant_id, subject, category, priority, status, target_role, assigned_guide_id, assigned_sme_id, request_type, created_at, updated_at, last_mentor_response_at")
+        .select("id, aspirant_id, subject, category, priority, status, target_role, assigned_guide_id, assigned_sme_id, request_type, message, guide_response, sme_response, aspirant_response, admin_response, created_at, updated_at, last_mentor_response_at")
         .neq("request_type", "mentor_admin_query"),
       adminClient.from("scheme_releases").select("id, aspirant_id, scheme_id, status, application_stage, released_at"),
       adminClient
@@ -840,4 +843,436 @@ export async function buildSanitizedExport(
         filename: `fulcrum_monthly_summary_${dateTag}.json`,
         body: JSON.stringify(monthly, null, 2),
       };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SOLO-ADMIN COMMAND CENTER: OVERDUE (>48h) INTERVENTION, SCHEME BOTTLENECKS
+// & 2-CONCURRENT-ADMIN COLLISION-SAFE INTERVENTION ACTIONS
+// Privacy invariant: Routine healthy chats (<48h), private mentor notes,
+// confidential complaints, and PII remain strictly excluded from Hermes MCP!
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface OverdueConsultationExcerpt {
+  id: string;
+  aspirant_id: string;
+  aspirant_name: string;
+  business_name: string;
+  district: string;
+  assigned_mentor_id: string | null;
+  assigned_mentor_name: string;
+  target_role: "guide" | "sme";
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  hours_since_update: number;
+  updated_at: string;
+  opening_excerpt: string;
+  latest_mentor_excerpt: string;
+  latest_aspirant_excerpt: string;
+  latest_directorate_note: string;
+  recently_nudged_at: string | null;
+}
+
+function scrubPiiForExcerpt(val: unknown, maxLen = 220): string {
+  const s = sanitizeText(val, maxLen);
+  if (!s) return "";
+  return s
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/\b(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, "[redacted-phone]");
+}
+
+/**
+ * MCP Tool #11 (Strictly Read-Only) + Area 14 Live Intervention Queue.
+ * Returns sanitized excerpts ONLY for open consultations stalled >= minHours (default 48h).
+ * Routine healthy chats (<48h) are strictly excluded to preserve mentor privacy!
+ */
+export async function getOverdueConsultationExcerpts(
+  adminClient: SupabaseClient,
+  minHours = 48
+) {
+  const [snap, nudgeRes] = await Promise.all([
+    loadCoreSnapshot(adminClient),
+    adminClient
+      .from("activity_log")
+      .select("entity_id, created_at")
+      .eq("action", "directorate_mentor_nudge")
+      .order("created_at", { ascending: false })
+      .limit(300),
+  ]);
+
+  const nowMs = Date.now();
+  const aspMap = new Map(snap.aspirants.map((a) => [a.id, a]));
+  const mentorMap = new Map<string, string>();
+  for (const g of snap.guides) mentorMap.set(g.id, sanitizeText(g.full_name, 80) || "Dedicated Guide");
+  for (const s of snap.smes) mentorMap.set(s.id, sanitizeText(s.full_name, 80) || "Domain SME");
+
+  const latestNudgeByTicket = new Map<string, string>();
+  for (const n of (nudgeRes.data || []) as Array<{ entity_id?: string | null; created_at?: string | null }>) {
+    if (n.entity_id && n.created_at && !latestNudgeByTicket.has(n.entity_id)) {
+      latestNudgeByTicket.set(n.entity_id, n.created_at);
+    }
+  }
+
+  const items: OverdueConsultationExcerpt[] = [];
+  for (const t of snap.tickets) {
+    if (t.status === "RESOLVED") continue;
+    const updatedStr = String(t.updated_at || t.created_at || "");
+    const updatedMs = Date.parse(updatedStr);
+    const hours = Number.isNaN(updatedMs) ? 0 : Math.floor((nowMs - updatedMs) / (1000 * 3600));
+    if (hours < minHours) continue;
+
+    const aspId = String(t.aspirant_id || "");
+    const asp = aspMap.get(aspId);
+    const targetRole: "guide" | "sme" = t.target_role === "sme" ? "sme" : "guide";
+    const assignedMentorId =
+      targetRole === "sme"
+        ? (t.assigned_sme_id ? String(t.assigned_sme_id) : null)
+        : (t.assigned_guide_id ? String(t.assigned_guide_id) : null);
+
+    items.push({
+      id: String(t.id),
+      aspirant_id: aspId,
+      aspirant_name: sanitizeText(asp?.full_name, 80) || "Entrepreneur",
+      business_name: sanitizeText(asp?.profile_data?.business?.business_name, 90) || "Enterprise",
+      district: sanitizeText(asp?.district, 60) || "Tamil Nadu",
+      assigned_mentor_id: assignedMentorId,
+      assigned_mentor_name:
+        (assignedMentorId && mentorMap.get(assignedMentorId)) ||
+        (targetRole === "sme" ? "Unassigned SME" : "Unassigned Guide"),
+      target_role: targetRole,
+      subject: scrubPiiForExcerpt(t.subject, 120),
+      category: String(t.category || "GENERAL"),
+      priority: String(t.priority || "MEDIUM"),
+      status: String(t.status || "OPEN"),
+      hours_since_update: hours,
+      updated_at: updatedStr,
+      opening_excerpt: scrubPiiForExcerpt(t.message, 220),
+      latest_mentor_excerpt: scrubPiiForExcerpt(
+        targetRole === "sme" ? t.sme_response : t.guide_response,
+        220
+      ),
+      latest_aspirant_excerpt: scrubPiiForExcerpt(t.aspirant_response, 220),
+      latest_directorate_note: scrubPiiForExcerpt(t.admin_response, 220),
+      recently_nudged_at: latestNudgeByTicket.get(String(t.id)) || null,
+    });
+  }
+
+  items.sort((a, b) => b.hours_since_update - a.hours_since_update);
+  return {
+    data_as_of: snap.dataAsOf,
+    threshold_hours: minHours,
+    privacy_notice: "Strictly scoped to unresolved consultations stalled >= 48h. Routine active chats (<48h), private mentor notes, complaints, and PII remain excluded.",
+    overdue_count: items.length,
+    items: items.slice(0, 60),
+  };
+}
+
+/**
+ * MCP Tool #12 (Strictly Read-Only): Directly attacks low Scheme Adoption!
+ * Identifies every profile-ready (>=60%) venture with 0 formally released schemes,
+ * maps them to their assigned Guide, and surfaces top 2 deterministic matches.
+ */
+export async function getSchemeUnlockBottlenecks(adminClient: SupabaseClient) {
+  const [snap, schemesRes] = await Promise.all([
+    loadCoreSnapshot(adminClient),
+    adminClient.from("schemes").select("*").eq("is_active", true),
+  ]);
+
+  const activeSchemes = (schemesRes.data || []) as SchemeRow[];
+  const guideNameMap = new Map(snap.guides.map((g) => [g.id, sanitizeText(g.full_name, 80) || "Dedicated Guide"]));
+  const releasedAspIds = new Set(
+    snap.releases.filter((r) => r.status === "RELEASED").map((r) => String(r.aspirant_id))
+  );
+
+  const bottlenecks: Array<{
+    aspirant_id: string;
+    display_name: string;
+    business_name: string;
+    sector: string;
+    district: string;
+    completion_pct: number;
+    assigned_guide_id: string | null;
+    assigned_guide_name: string;
+    eligible_schemes_count: number;
+    top_2_schemes: Array<{ scheme_id: string; name: string; match_score: number; amount: string }>;
+  }> = [];
+
+  const byGuide: Record<string, { guide_id: string | null; guide_name: string; ready_without_release: number }> = {};
+
+  for (const a of snap.aspirants) {
+    if (releasedAspIds.has(a.id)) continue;
+    const san = toSanitizedAspirant(a, snap.relByAsp.get(a.id));
+    if (san.completion_pct < 60) continue;
+
+    const evaluated = matchAspirantSchemesIntelligent(
+      a,
+      activeSchemes,
+      { assistance_goal: san.assistance_goal, quantum_range: san.quantum_range },
+      60,
+      null
+    ).filter((m) => !m.is_disqualified);
+
+    const primaryGuideId = san.assigned_guide_ids[0] || null;
+    const guideName = primaryGuideId ? guideNameMap.get(primaryGuideId) || "Dedicated Guide" : "Unassigned";
+    const gKey = primaryGuideId || "UNASSIGNED";
+    if (!byGuide[gKey]) {
+      byGuide[gKey] = { guide_id: primaryGuideId, guide_name: guideName, ready_without_release: 0 };
+    }
+    byGuide[gKey].ready_without_release++;
+
+    bottlenecks.push({
+      aspirant_id: a.id,
+      display_name: san.display_name,
+      business_name: san.business_name,
+      sector: san.sector,
+      district: san.district,
+      completion_pct: san.completion_pct,
+      assigned_guide_id: primaryGuideId,
+      assigned_guide_name: guideName,
+      eligible_schemes_count: evaluated.length,
+      top_2_schemes: evaluated.slice(0, 2).map((m) => ({
+        scheme_id: m.id,
+        name: m.name,
+        match_score: m.match_score,
+        amount: m.amount || "Indicative",
+      })),
+    });
+  }
+
+  bottlenecks.sort((a, b) => b.eligible_schemes_count - a.eligible_schemes_count || b.completion_pct - a.completion_pct);
+
+  return {
+    data_as_of: snap.dataAsOf,
+    total_ready_without_releases: bottlenecks.length,
+    by_guide_backlog: Object.values(byGuide).sort((a, b) => b.ready_without_release - a.ready_without_release),
+    ventures: bottlenecks.slice(0, 30),
+  };
+}
+
+/**
+ * Unified "Waiting on Admin Today" Solo-Admin Command Strip counts.
+ */
+export async function getSoloAdminActionSummary(adminClient: SupabaseClient) {
+  const [snap, rolesRes, directivesRes, reviewsRes] = await Promise.all([
+    loadCoreSnapshot(adminClient),
+    adminClient.from("user_roles").select("user_id, role, status").eq("status", "pending_nda"),
+    adminClient
+      .from("help_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("request_type", "mentor_admin_query")
+      .neq("status", "RESOLVED"),
+    adminClient.from("scheme_support_reviews").select("id", { count: "exact", head: true }).eq("status", "PENDING"),
+  ]);
+
+  const nowMs = Date.now();
+  const unassignedGuides = snap.aspirants.filter(
+    (a) => getAssignedIds(snap.relByAsp.get(a.id)).guideIds.length === 0
+  ).length;
+  const overdueChats48h = snap.tickets.filter((t) => {
+    if (t.status === "RESOLVED") return false;
+    const ms = Date.parse(String(t.updated_at || t.created_at || ""));
+    return !Number.isNaN(ms) && (nowMs - ms) / (1000 * 3600) >= 48;
+  }).length;
+
+  const releasedAspSet = new Set(snap.releases.filter((r) => r.status === "RELEASED").map((r) => String(r.aspirant_id)));
+  const readyForSchemeRelease = snap.aspirants.filter(
+    (a) => !releasedAspSet.has(a.id) && calculateProfileCompletion(a) >= 60
+  ).length;
+
+  let pendingSmeReferrals = 0;
+  let feelingStuckPulses = 0;
+  for (const a of snap.aspirants) {
+    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+      | { mentor_brief?: { sme_referral_status?: string }; sessions?: Array<{ aspirant_pulse?: string | null }> }
+      | undefined;
+    if (hub?.mentor_brief?.sme_referral_status === "REQUESTED") pendingSmeReferrals++;
+    if (Array.isArray(hub?.sessions)) {
+      feelingStuckPulses += hub.sessions.filter((s) => s.aspirant_pulse === "FEELING_STUCK").length;
+    }
+  }
+
+  return {
+    data_as_of: snap.dataAsOf,
+    unassigned_guides: unassignedGuides,
+    overdue_chats_48h: overdueChats48h,
+    pending_ndas: (rolesRes.data || []).length,
+    pending_sme_referrals: pendingSmeReferrals,
+    feeling_stuck_pulses: feelingStuckPulses,
+    open_directives: directivesRes.count ?? 0,
+    open_complaints: snap.openComplaintsCount,
+    pending_scheme_reviews: reviewsRes.count ?? 0,
+    ready_for_scheme_release: readyForSchemeRelease,
+  };
+}
+
+/**
+ * Transparent Directorate Intervention Note on an overdue/escalated consultation.
+ * 2-CONCURRENT-ADMIN SAFE: Enforces optimistic locking via expectedUpdatedAt (409 on race),
+ * stamps [Directorate Intervention · Fulcrum Support], NEVER touches last_mentor_response_at,
+ * audits in activity_log, and transparently notifies both Entrepreneur and assigned Mentor.
+ */
+export async function postDirectorateInterventionNote(
+  adminClient: SupabaseClient,
+  adminActor: VerifiedActor,
+  ticketId: string,
+  params: { note: string; expectedUpdatedAt?: string }
+) {
+  const cleanNote = params.note.trim();
+  if (cleanNote.length < 4) {
+    throw new AppError(400, "NOTE_TOO_SHORT", "Directorate intervention note must be at least 4 characters.");
+  }
+
+  const { data: req } = await adminClient.from("help_requests").select("*").eq("id", ticketId).maybeSingle();
+  if (!req) throw new AppError(404, "CONSULTATION_NOT_FOUND", "Consultation not found.");
+  if (req.request_type === "mentor_admin_query") {
+    throw new AppError(400, "USE_DIRECTIVES_ENDPOINT", "Use Area 5 Directives for internal mentor-admin queries.");
+  }
+
+  // Optimistic Concurrency Check (prevents 2 simultaneous Admins from overwriting each other!)
+  if (params.expectedUpdatedAt && req.updated_at && String(req.updated_at) !== params.expectedUpdatedAt) {
+    throw new AppError(
+      409,
+      "CONCURRENT_ADMIN_EDIT",
+      "Another administrator or participant updated this consultation moments ago. Refreshing the latest thread so no message is lost."
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const stampedNote = `[Directorate Intervention · Fulcrum Support] ${cleanNote}`;
+  const threadedAdmin = appendThreadedReply(req.admin_response as string | null, stampedNote);
+
+  let updateQuery = adminClient
+    .from("help_requests")
+    .update({
+      admin_response: threadedAdmin,
+      last_handled_at: nowIso,
+      last_interaction_actor_id: adminActor.id,
+      last_interaction_actor_role: "admin",
+      updated_at: nowIso,
+    })
+    .eq("id", ticketId);
+
+  // Atomic DB-level optimistic lock guard when expectedUpdatedAt is supplied
+  if (params.expectedUpdatedAt) {
+    updateQuery = updateQuery.eq("updated_at", params.expectedUpdatedAt);
+  }
+
+  const { data: updated, error } = await updateQuery.select("*").maybeSingle();
+  if (error) throw new AppError(500, "INTERVENTION_FAILED", error.message);
+  if (!updated) {
+    throw new AppError(
+      409,
+      "CONCURRENT_ADMIN_EDIT",
+      "Another administrator updated this consultation at the same instant. Please review the refreshed thread."
+    );
+  }
+
+  await adminClient.from("activity_log").insert({
+    user_id: adminActor.id,
+    action: "directorate_intervention_note",
+    entity: "help_requests",
+    entity_id: ticketId,
+    details: { aspirant_id: req.aspirant_id, subject: req.subject, excerpt: cleanNote.slice(0, 120) },
+  });
+
+  const mentorRecipientId =
+    req.target_role === "sme" ? req.assigned_sme_id : req.assigned_guide_id;
+  const notifTasks: Array<Promise<unknown>> = [
+    createNotification(adminClient, {
+      userId: String(req.aspirant_id),
+      title: `Fulcrum Directorate Stepped In: ${req.subject}`,
+      message: cleanNote.slice(0, 140),
+      notificationType: "help_ticket_replied",
+      actorId: adminActor.id,
+      skipAuthCheck: true,
+    }),
+  ];
+  if (mentorRecipientId) {
+    notifTasks.push(
+      createNotification(adminClient, {
+        userId: String(mentorRecipientId),
+        title: `Directorate Intervention Note: ${req.subject}`,
+        message: `Fulcrum Directorate posted a supportive note to help unblock this thread: "${cleanNote.slice(0, 120)}"`,
+        notificationType: "help_ticket_replied",
+        actorId: adminActor.id,
+        skipAuthCheck: true,
+      })
+    );
+  }
+  await Promise.all(notifTasks);
+
+  return updated;
+}
+
+/**
+ * 1-Click Priority Mentor Nudge on an overdue consultation.
+ * 2-CONCURRENT-ADMIN SAFE: Enforces a 6-hour deduplication window via activity_log
+ * so two simultaneous Admins clicking "Nudge Mentor" never double-spam the mentor!
+ */
+export async function nudgeAssignedMentorForTicket(
+  adminClient: SupabaseClient,
+  adminActor: VerifiedActor,
+  ticketId: string,
+  customMessage?: string
+) {
+  const { data: req } = await adminClient.from("help_requests").select("*").eq("id", ticketId).maybeSingle();
+  if (!req) throw new AppError(404, "CONSULTATION_NOT_FOUND", "Consultation not found.");
+
+  const mentorId = req.target_role === "sme" ? req.assigned_sme_id : req.assigned_guide_id;
+  if (!mentorId) {
+    throw new AppError(400, "NO_MENTOR_TO_NUDGE", "No mentor is assigned to this consultation yet — assign one in Matchmaker.");
+  }
+
+  // 6-hour cooldown deduplication across concurrent admin sessions
+  const { data: recentNudges } = await adminClient
+    .from("activity_log")
+    .select("created_at")
+    .eq("action", "directorate_mentor_nudge")
+    .eq("entity_id", ticketId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  const lastNudgeIso = recentNudges?.[0]?.created_at as string | undefined;
+  if (lastNudgeIso) {
+    const ageHours = (Date.now() - Date.parse(lastNudgeIso)) / (1000 * 3600);
+    if (!Number.isNaN(ageHours) && ageHours < 6) {
+      return {
+        nudged: false,
+        already_nudged: true,
+        last_nudged_at: lastNudgeIso,
+        message: "This mentor was already nudged on this thread within the last 6 hours (duplicate alert prevented).",
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const body =
+    customMessage?.trim() ||
+    `Friendly Directorate reminder: Entrepreneur consultation "${req.subject}" has been awaiting follow-up. Please review and respond or mark resolved if complete.`;
+
+  await Promise.all([
+    createNotification(adminClient, {
+      userId: String(mentorId),
+      title: `Priority Check-In Requested: ${req.subject}`,
+      message: body,
+      notificationType: "INACTIVITY_REMINDER",
+      actorId: adminActor.id,
+      skipAuthCheck: true,
+    }),
+    adminClient.from("activity_log").insert({
+      user_id: adminActor.id,
+      action: "directorate_mentor_nudge",
+      entity: "help_requests",
+      entity_id: ticketId,
+      details: { mentor_id: mentorId, target_role: req.target_role, subject: req.subject },
+    }),
+  ]);
+
+  return {
+    nudged: true,
+    already_nudged: false,
+    last_nudged_at: nowIso,
+    message: "Priority check-in reminder sent to assigned mentor.",
+  };
 }

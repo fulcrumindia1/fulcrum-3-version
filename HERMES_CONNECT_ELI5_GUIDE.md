@@ -29,7 +29,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 ┌─────────────────────────────────────┐
 │   CLOUDFLARE WORKER (FULCRUM 3.0)   │
 │   • Checks HERMES_READ_KEY          │
-│   • Allows ONLY 10 Read-Only Tools  │
+│   • 12 Read-Only + 1 Draft Queue    │
 │   • Strips emails, phones, photos,  │
 │     complaints & private notes      │
 └──────────────────┬──────────────────┘
@@ -46,7 +46,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ### Three Huge Things to Understand First (ELI5)
 1. **One-Way Outbound Only (Zero Open Ports):** Your personal computer calls Cloudflare over normal HTTPS—just like opening a website. Cloudflare **never** reaches back into your laptop. You need **zero VPNs, zero tunnels, and zero router port-forwarding**.
-2. **Hermes Can ONLY Read—NEVER Change Anything:** There are **10 read-only tools** and **0 write/delete tools** behind `/api/v1/mcp/hermes`. Even if Hermes gets confused or tricked by prompt injection, it is mathematically impossible for Hermes to assign a mentor, delete an account, or edit a record. **You** remain the human-in-the-loop who clicks **Approve & Assign** in **Area 14**.
+2. **Hermes Can NEVER Mutate Live Records Directly:** There are **12 strictly read-only tools** plus **1 staging-only draft tool (`propose_admin_action`)** behind `/api/v1/mcp/hermes`, and **0 direct live write/delete tools**. Even when Hermes proposes a Guide assignment, overdue note, mentor nudge, or newly discovered government scheme, it lands strictly as a **`PENDING` draft card** in **Area 14 → Approve Queue**. Nothing touches a real entrepreneur, mentor, or database record until **you** click **Approve & Execute** (or **Approve Selected**).
 3. **Hard Privacy Wall:** Before any JSON leaves Cloudflare to Hermes, FULCRUM automatically strips:
    - Personal emails & phone numbers (PII)
    - Private entrepreneur & mentor photographs
@@ -58,9 +58,9 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ---
 
-## 2. What All 10 Read-Only Tools Do (Hermes's Superpowers)
+## 2. What All 13 MCP Tools Do (Hermes's Superpowers)
 
-Once connected, Hermes automatically discovers these exact 10 tools from FULCRUM:
+Once connected, Hermes automatically discovers these exact 13 tools from FULCRUM (12 strictly read-only + 1 staging-only draft card tool):
 
 | # | Tool Name | What Question It Answers (ELI5) |
 |---|---|---|
@@ -74,6 +74,9 @@ Once connected, Hermes automatically discovers these exact 10 tools from FULCRUM
 | 8 | `get_aspirant_scheme_matches` | *"Run FULCRUM's exact 179-scheme rules engine for Entrepreneur X and tell me their top schemes and missing eligibility items."* |
 | 9 | `get_monthly_institutional_report` | *"Generate a clean monthly leadership report separating measured live numbers from operational bottlenecks."* |
 | 10 | `get_case_workflow_signals` | *"How many overdue bespoke tasks, documents awaiting mentor review, pending SME referrals, and quiet 'Feeling Stuck' early warnings do we have?"* |
+| 11 | `get_overdue_consultation_excerpts` | *"Why are these chats stuck past 48h? Show PII-scrubbed excerpts ONLY for overdue >48h threads (routine <48h chats stay private) and draft polite Directorate notes."* |
+| 12 | `get_scheme_unlock_bottlenecks` | *"Which Guides have profile-ready (≥60%) founders with 0 released schemes, and which top 2 funding schemes should each Guide review today?"* |
+| 13 | `propose_admin_action` | ***(Staging-Only Draft Tool)*** *"Drop a ready-to-approve card (`ASSIGN_GUIDE`, `ASSIGN_SME`, `POST_DIRECTORATE_NOTE`, `NUDGE_MENTOR`, or `DRAFT_SCHEME`) into Area 14 → Approve Queue so the Admin can review and execute in 1 click."* |
 
 ---
 

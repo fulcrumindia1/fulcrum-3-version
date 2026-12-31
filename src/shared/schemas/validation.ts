@@ -169,6 +169,48 @@ export const assignMentorSchema = z.object({
   replace_target_id: z.string().uuid().optional().nullable(),
   notes: z.string().trim().max(500).default(""),
   allow_pending_nda: z.boolean().optional(),
+  expected_existing_ids: z.array(z.string().uuid()).optional(),
+});
+
+export const directorateInterventionNoteSchema = z.object({
+  note: z.string().trim().min(4, "Directorate intervention note must be at least 4 characters").max(2000),
+  expected_updated_at: z.string().trim().optional(),
+});
+
+export const directorateMentorNudgeSchema = z.object({
+  custom_message: z.string().trim().max(600).optional(),
+});
+
+// ── Hermes Draft & Approve Action Queue (Staging Only — Human-in-the-Loop) ──
+export const hermesProposalActionTypeSchema = z.enum([
+  "ASSIGN_GUIDE",
+  "ASSIGN_SME",
+  "POST_DIRECTORATE_NOTE",
+  "NUDGE_MENTOR",
+  "DRAFT_SCHEME",
+]);
+
+export const createHermesProposalSchema = z.object({
+  action_type: hermesProposalActionTypeSchema,
+  priority: z.enum(["HIGH", "MEDIUM", "LOW"]).default("MEDIUM"),
+  confidence_score: z.coerce.number().int().min(0).max(100).default(80),
+  title: z.string().trim().min(4).max(180),
+  rationale: z.string().trim().min(4).max(1200),
+  evidence: z.array(z.string().trim().min(1).max(240)).max(6).default([]),
+  payload: z.record(z.unknown()),
+});
+
+export const approveHermesProposalSchema = z.object({
+  override_note: z.string().trim().max(2000).optional(),
+  review_note: z.string().trim().max(500).optional(),
+});
+
+export const rejectHermesProposalSchema = z.object({
+  reason: z.string().trim().max(500).default("Dismissed by Directorate"),
+});
+
+export const batchApproveHermesProposalsSchema = z.object({
+  proposal_ids: z.array(z.string().trim().min(4).max(80)).min(1).max(50),
 });
 
 export const unassignMentorSchema = z.object({

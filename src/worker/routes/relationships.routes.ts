@@ -73,6 +73,7 @@ relationshipRoutes.post("/assign-guide", requireSoleAdmin, async (c) => {
     replaceTargetId: body.replace_target_id,
     notes: body.notes,
     allowPendingNda: body.allow_pending_nda,
+    expectedExistingIds: body.expected_existing_ids,
   });
   return ok(c, res);
 });
@@ -88,6 +89,7 @@ relationshipRoutes.post("/assign-sme", requireSoleAdmin, async (c) => {
     replaceTargetId: body.replace_target_id,
     notes: body.notes,
     allowPendingNda: body.allow_pending_nda,
+    expectedExistingIds: body.expected_existing_ids,
   });
   return ok(c, res);
 });

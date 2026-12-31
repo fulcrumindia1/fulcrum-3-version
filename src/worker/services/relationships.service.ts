@@ -272,6 +272,7 @@ export async function assignGuide(
     mode?: "replace" | "add";
     replaceTargetId?: string | null;
     allowPendingNda?: boolean;
+    expectedExistingIds?: string[];
   }
 ): Promise<{ ok: true }> {
   if (params.aspirantId === params.guideId) {
@@ -296,6 +297,22 @@ export async function assignGuide(
   const oldGuide = curr.guide;
   const oldGuideId = oldGuide?.id ?? null;
   const existingGuideIds = curr.guides.map((g) => g.id);
+
+  // Optimistic concurrency guard: prevents two simultaneous Admins from clobbering each other
+  if (Array.isArray(params.expectedExistingIds)) {
+    const expectedSorted = Array.from(new Set(params.expectedExistingIds)).sort();
+    const currentSorted = Array.from(new Set(existingGuideIds)).sort();
+    if (
+      expectedSorted.length !== currentSorted.length ||
+      expectedSorted.some((id, idx) => id !== currentSorted[idx])
+    ) {
+      throw new AppError(
+        409,
+        "CONCURRENT_ADMIN_ASSIGNMENT",
+        "Another administrator updated this entrepreneur's Guide assignment moments ago. Refreshing to the latest roster so nothing is overwritten."
+      );
+    }
+  }
   const targetToReplace = params.replaceTargetId || oldGuideId;
   const mode = params.mode || "replace";
 
@@ -449,6 +466,7 @@ export async function assignSme(
     mode?: "replace" | "add";
     replaceTargetId?: string | null;
     allowPendingNda?: boolean;
+    expectedExistingIds?: string[];
   }
 ): Promise<{ ok: true }> {
   if (params.aspirantId === params.smeId) {
@@ -473,6 +491,22 @@ export async function assignSme(
   const oldSme = curr.sme;
   const oldSmeId = oldSme?.id ?? null;
   const existingSmeIds = curr.smes.map((s) => s.id);
+
+  // Optimistic concurrency guard: prevents two simultaneous Admins from clobbering each other
+  if (Array.isArray(params.expectedExistingIds)) {
+    const expectedSorted = Array.from(new Set(params.expectedExistingIds)).sort();
+    const currentSorted = Array.from(new Set(existingSmeIds)).sort();
+    if (
+      expectedSorted.length !== currentSorted.length ||
+      expectedSorted.some((id, idx) => id !== currentSorted[idx])
+    ) {
+      throw new AppError(
+        409,
+        "CONCURRENT_ADMIN_ASSIGNMENT",
+        "Another administrator updated this entrepreneur's Domain SME assignment moments ago. Refreshing to the latest roster so nothing is overwritten."
+      );
+    }
+  }
   const targetToReplace = params.replaceTargetId || oldSmeId;
   const mode = params.mode || "add";
 
