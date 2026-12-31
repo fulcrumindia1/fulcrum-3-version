@@ -91,7 +91,8 @@ export async function uploadAspirantPhoto(
     throw new AppError(403, "PHOTO_UPLOAD_DENIED", "You can only upload your own profile photograph.");
   }
 
-  validatePhotoPayload(fileBytes, contentType);
+  // Enforce compressed stored ceiling (250 KB) so even direct API calls cannot store multi-MB raw photos
+  validatePhotoPayload(fileBytes, contentType, 250 * 1024);
 
   const ext = contentType === "image/webp" ? "webp" : contentType === "image/png" ? "png" : "jpg";
   const storagePath = `${aspirantId}/avatar_${Date.now()}.${ext}`;

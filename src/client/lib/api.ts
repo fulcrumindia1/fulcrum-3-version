@@ -168,3 +168,66 @@ export async function compressPhotoToWebP(file: File): Promise<File> {
   const fallbackBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.25));
   return fallbackBlob ? new File([fallbackBlob], "avatar.webp", { type: "image/webp" }) : file;
 }
+
+/**
+ * Client-side document image optimizer (max 1600px longest side, WebP <=350 KB)
+ * Keeps certificate/quotation text sharp while shrinking 4-8 MB phone camera photos by ~90%+
+ * before uploading to Cloudflare Workers & Supabase Storage.
+ */
+export async function compressDocumentImageToWebP(
+  file: File
+): Promise<{ file: File; compressed: boolean; originalBytes: number }> {
+  const originalBytes = file.size;
+  const isImage =
+    file.type.startsWith("image/") || /\.(jpg|jpeg|png|webp|bmp)$/i.test(file.name);
+  if (!isImage || originalBytes <= 180 * 1024) {
+    return { file, compressed: false, originalBytes };
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxEdge = 1600;
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return { file, compressed: false, originalBytes };
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "scan";
+    for (const quality of [0.82, 0.7, 0.58, 0.45]) {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/webp", quality)
+      );
+      if (blob && blob.size <= 350 * 1024 && blob.size < originalBytes) {
+        return {
+          file: new File([blob], `${baseName}.webp`, { type: "image/webp" }),
+          compressed: true,
+          originalBytes,
+        };
+      }
+    }
+
+    const fallback = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", 0.4)
+    );
+    if (fallback && fallback.size < originalBytes) {
+      return {
+        file: new File([fallback], `${baseName}.webp`, { type: "image/webp" }),
+        compressed: true,
+        originalBytes,
+      };
+    }
+  } catch {
+    // Non-decodable image falls through to server magic-byte validation
+  }
+  return { file, compressed: false, originalBytes };
+}

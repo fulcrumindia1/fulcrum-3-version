@@ -30,7 +30,7 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { api, ApiClientError } from "../../lib/api";
+import { api, ApiClientError, compressDocumentImageToWebP } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
 import {
   Badge,
@@ -119,6 +119,13 @@ interface WorkflowHubPayload {
   actions: CaseAction[];
   sessions: MentorshipSession[];
   mentor_brief: CaseMentorBrief | null;
+  vault_quota?: {
+    used_count: number;
+    max_count: number;
+    used_bytes: number;
+    max_bytes: number;
+    max_file_bytes: number;
+  };
 }
 
 const DOC_CATEGORIES = [
@@ -255,10 +262,31 @@ export function CaseWorkflowHub({
   };
 
   const handleUploadDoc = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
     setUploading(true);
     try {
+      const optimized = await compressDocumentImageToWebP(rawFile);
+      const file = optimized.file;
+      const maxFileBytes = data?.vault_quota?.max_file_bytes ?? 5 * 1024 * 1024;
+      const maxCount = data?.vault_quota?.max_count ?? 25;
+      const maxVaultBytes = data?.vault_quota?.max_bytes ?? 25 * 1024 * 1024;
+      const usedBytes = data?.vault_quota?.used_bytes ?? docs.reduce((s, d) => s + (d.size_bytes || 0), 0);
+
+      if (docs.length >= maxCount) {
+        throw new Error(`Vault limit reached (${maxCount} files max). Delete an older file before uploading.`);
+      }
+      if (file.size > maxFileBytes) {
+        throw new Error(
+          `File is ${formatBytes(file.size)}, which exceeds the ${Math.round(maxFileBytes / (1024 * 1024))} MB per-file limit.`
+        );
+      }
+      if (usedBytes + file.size > maxVaultBytes) {
+        throw new Error(
+          `Uploading this file would exceed your ${Math.round(maxVaultBytes / (1024 * 1024))} MB venture storage quota. Remove an older draft first.`
+        );
+      }
+
       const fd = new FormData();
       fd.append("file", file);
       fd.append("category", uploadCategory);
@@ -275,7 +303,9 @@ export function CaseWorkflowHub({
       toast({
         type: "success",
         title: `Uploaded "${file.name}" to Private Case Vault`,
-        description: "Isolated from public access; authorized mentors access via 60s signed URLs.",
+        description: optimized.compressed
+          ? `Auto-shrunk image from ${formatBytes(optimized.originalBytes)} → ${formatBytes(file.size)} WebP (60s signed access).`
+          : "Isolated from public access; authorized mentors access via 60s signed URLs.",
       });
     } catch (err) {
       toast({ type: "error", title: "Upload failed", description: err instanceof Error ? err.message : "Error" });
@@ -583,6 +613,18 @@ export function CaseWorkflowHub({
                   <ShieldCheck className="h-4 w-4" />
                   Isolated Private Vault — Visible ONLY to Entrepreneur, Assigned NDA Mentors &amp; Directorate (60s Signed Links)
                 </div>
+                {(() => {
+                  const usedCount = data?.vault_quota?.used_count ?? docs.length;
+                  const maxCount = data?.vault_quota?.max_count ?? 25;
+                  const usedBytes = data?.vault_quota?.used_bytes ?? docs.reduce((s, d) => s + (d.size_bytes || 0), 0);
+                  const maxBytes = data?.vault_quota?.max_bytes ?? 25 * 1024 * 1024;
+                  const nearCap = usedCount >= maxCount - 3 || usedBytes >= maxBytes * 0.85;
+                  return (
+                    <Badge variant={nearCap ? "warning" : "info"}>
+                      {usedCount}/{maxCount} files · {formatBytes(usedBytes)} / {Math.round(maxBytes / (1024 * 1024))} MB
+                    </Badge>
+                  );
+                })()}
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Select value={uploadCategory} onChange={(e) => setUploadCategory(e.target.value)}>
@@ -601,8 +643,13 @@ export function CaseWorkflowHub({
                     className="hidden"
                     onChange={(e) => void handleUploadDoc(e)}
                   />
-                  <Button className="w-full" loading={uploading} onClick={() => fileRef.current?.click()}>
-                    <Upload className="h-4 w-4" /> Upload Private Document (≤10 MB)
+                  <Button
+                    className="w-full"
+                    loading={uploading}
+                    disabled={docs.length >= (data?.vault_quota?.max_count ?? 25)}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <Upload className="h-4 w-4" /> Upload Document (≤5 MB · Auto-WebP Scans)
                   </Button>
                 </div>
               </div>

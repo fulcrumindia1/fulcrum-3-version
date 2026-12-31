@@ -95,10 +95,12 @@ import {
   createCaseActionItem,
   getCaseWorkflowHub,
   getSanitizedWorkflowSignalsForHermes,
+  MAX_CASE_DOCS_PER_VENTURE,
   scheduleMentorshipSession,
   submitSessionPulse,
   updateCaseActionItem,
   updateCaseMentorBrief,
+  uploadCaseDocument,
 } from "@worker/services/mentorship-workflows.service";
 
 type Row = Record<string, unknown>;
@@ -1049,6 +1051,35 @@ describe("FULL 4-ROLE END-TO-END SIMULATION & CHAOS ENGINEERING AUDIT", () => {
     expect(hermesSignals.summary.feeling_stuck_early_warnings).toBe(1);
     expect(hermesSignals.summary.pending_sme_referral_requests).toBe(1);
     expect(JSON.stringify(hermesSignals)).not.toContain("SECRET_HANDOVER_NOTE_FOR_MENTORS_ONLY");
+
+    // 4. FinOps Storage Quota Enforcement: reject >5MB files AND reject 26th document per venture!
+    const oversizedPdf = new Uint8Array(5 * 1024 * 1024 + 64);
+    oversizedPdf.set([0x25, 0x50, 0x44, 0x46]); // %PDF
+    await expect(
+      uploadCaseDocument(client, actors.aspA, IDS.aspA, {
+        fileBytes: oversizedPdf.buffer,
+        filename: "huge_dpr.pdf",
+        mimeType: "application/pdf",
+        category: "DPR",
+      })
+    ).rejects.toMatchObject({ status: 413, code: "INVALID_FILE_SIZE" });
+
+    // Fill 25 existing docs and verify 26th is cleanly blocked with 400 VAULT_COUNT_LIMIT_REACHED
+    const aspARow = sim.tables.profiles.find((p) => p.id === IDS.aspA)!;
+    const aspPd = aspARow.profile_data as Record<string, Record<string, unknown>>;
+    aspPd._case_workflows.documents = Array.from({ length: MAX_CASE_DOCS_PER_VENTURE }, (_, i) => ({
+      id: `doc-${i}`,
+      size_bytes: 1024,
+    }));
+    const tinyPdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+    await expect(
+      uploadCaseDocument(client, actors.aspA, IDS.aspA, {
+        fileBytes: tinyPdf.buffer,
+        filename: "26th_file.pdf",
+        mimeType: "application/pdf",
+        category: "DPR",
+      })
+    ).rejects.toMatchObject({ status: 400, code: "VAULT_COUNT_LIMIT_REACHED" });
   });
 
   it("ACT VI — Streamlit Parity: Legacy Consultation Thread Attribution & Turn Detection", async () => {

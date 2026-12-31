@@ -18,7 +18,9 @@ import { createNotification } from "./notifications.service";
 import { getPrimaryAdminId, logMeaningfulJourneyEvent } from "./relationships.service";
 
 export const CASE_DOCUMENTS_BUCKET = "case-documents";
-export const MAX_CASE_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_CASE_DOC_BYTES = 5 * 1024 * 1024; // 5 MB per file (FinOps-safe for 10k users on Supabase Pro)
+export const MAX_CASE_DOCS_PER_VENTURE = 25; // Max 25 active documents per venture
+export const MAX_CASE_VAULT_BYTES_PER_VENTURE = 25 * 1024 * 1024; // 25 MB total vault quota per venture
 
 export const ALLOWED_CASE_DOC_MIMES = new Set([
   "application/pdf",
@@ -203,6 +205,8 @@ export async function getCaseWorkflowHub(
     return s;
   });
 
+  const usedBytes = bundle.documents.reduce((sum, d) => sum + (Number(d.size_bytes) || 0), 0);
+
   return {
     aspirant_id: aspirantId,
     viewer_role: resolveActorRole(access),
@@ -211,6 +215,13 @@ export async function getCaseWorkflowHub(
     actions: bundle.actions,
     sessions: safeSessions,
     mentor_brief: isMentorOrAdmin ? bundle.mentor_brief : null,
+    vault_quota: {
+      used_count: bundle.documents.length,
+      max_count: MAX_CASE_DOCS_PER_VENTURE,
+      used_bytes: usedBytes,
+      max_bytes: MAX_CASE_VAULT_BYTES_PER_VENTURE,
+      max_file_bytes: MAX_CASE_DOC_BYTES,
+    },
   };
 }
 
@@ -355,7 +366,11 @@ async function ensureCaseDocumentsBucket(adminClient: SupabaseClient) {
 
 function validateCaseDocumentPayload(fileBytes: ArrayBuffer, mimeType: string): void {
   if (fileBytes.byteLength === 0 || fileBytes.byteLength > MAX_CASE_DOC_BYTES) {
-    throw new AppError(400, "INVALID_FILE_SIZE", "Document must be non-empty and under 10 MB.");
+    throw new AppError(
+      413,
+      "INVALID_FILE_SIZE",
+      `Document must be non-empty and under ${Math.round(MAX_CASE_DOC_BYTES / (1024 * 1024))} MB.`
+    );
   }
   if (!ALLOWED_CASE_DOC_MIMES.has(mimeType)) {
     throw new AppError(
@@ -443,6 +458,26 @@ export async function uploadCaseDocument(
   const effectiveMime = resolveEffectiveCaseDocMime(params.filename, params.mimeType);
   validateCaseDocumentPayload(params.fileBytes, effectiveMime);
 
+  // Enforce per-venture document count & total storage quotas BEFORE touching Supabase Storage
+  const { profileData, bundle } = await readWorkflowBundle(adminClient, aspirantId);
+  if (bundle.documents.length >= MAX_CASE_DOCS_PER_VENTURE) {
+    throw new AppError(
+      400,
+      "VAULT_COUNT_LIMIT_REACHED",
+      `Case Vault limit reached (${MAX_CASE_DOCS_PER_VENTURE} documents max per venture). Please remove an older draft before uploading a new file.`
+    );
+  }
+  const currentUsedBytes = bundle.documents.reduce((sum, d) => sum + (Number(d.size_bytes) || 0), 0);
+  if (currentUsedBytes + params.fileBytes.byteLength > MAX_CASE_VAULT_BYTES_PER_VENTURE) {
+    const usedMb = (currentUsedBytes / (1024 * 1024)).toFixed(1);
+    const maxMb = Math.round(MAX_CASE_VAULT_BYTES_PER_VENTURE / (1024 * 1024));
+    throw new AppError(
+      413,
+      "VAULT_STORAGE_QUOTA_EXCEEDED",
+      `Venture storage quota exceeded (${usedMb} MB of ${maxMb} MB used). Delete an older version before uploading.`
+    );
+  }
+
   await ensureCaseDocumentsBucket(adminClient);
 
   const safeName = params.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "document.pdf";
@@ -456,7 +491,6 @@ export async function uploadCaseDocument(
     throw new AppError(500, "VAULT_UPLOAD_FAILED", `Private vault upload failed: ${upErr.message}`);
   }
 
-  const { profileData, bundle } = await readWorkflowBundle(adminClient, aspirantId);
   const nowIso = new Date().toISOString();
   const uploaderRole = resolveActorRole(access);
 
