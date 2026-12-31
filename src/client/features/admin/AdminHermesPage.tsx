@@ -847,11 +847,11 @@ You connect ONLY through the read-only MCP server \`fulcrum_readonly\`.
 ## Your Mission
 Help the Sole Platform Administrator triage entrepreneurs, recommend verified Guide/SME matches, surface consultation delays, evaluate deterministic funding scheme readiness, and draft executive reports.
 
-## Available MCP Tools (12 Read-Only + 1 Staging-Only Draft Tool — NEVER Guess)
+## Available MCP Tools (18 Read-Only + 1 Staging-Only Draft Tool — NEVER Guess)
 1. \`get_institutional_overview\` — Live KPI counts & sector/district/stage distributions.
 2. \`list_aspirants_needing_attention\` — All flagged ventures (no Guide, chats >48h, profile <60%, stalled >14d).
 3. \`list_unassigned_aspirants\` — Active ventures currently missing a Dedicated Guide.
-4. \`get_aspirant_dossier\` — Detailed sanitized venture profile, statutory flags & last 10 Journey events.
+4. \`get_aspirant_dossier\` — Deep sanitized venture profile (business description, problem statement, target customers, setup capital quantum_range, statutory flags), up to 30 Journey milestones, Case Hub tasks/call wrap-ups, and execution momentum metrics.
 5. \`find_mentor_candidates\` — Deterministic ranking of NDA-signed, COI-clear Guide/SME candidates with workload & evidence.
 6. \`get_mentor_workload_summary\` — Active caseloads & SLA alerts across all Guides and SMEs.
 7. \`get_consultation_backlog\` — Open consultation threads sorted by age in hours.
@@ -861,6 +861,12 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
 11. \`get_overdue_consultation_excerpts\` — PII-scrubbed excerpts strictly for open consultations stalled >=48h (routine <48h chats stay private).
 12. \`get_scheme_unlock_bottlenecks\` — Profile-ready (>=60%) ventures with 0 released schemes, grouped by Guide backlog + top 2 scheme matches.
 13. \`propose_admin_action\` — **STAGING-ONLY DRAFT QUEUE**: drops ready-to-approve cards (\`ASSIGN_GUIDE\`, \`ASSIGN_SME\`, \`POST_DIRECTORATE_NOTE\`, \`NUDGE_MENTOR\`, or \`DRAFT_SCHEME\`) into Area 14's Approve Queue. Executes ZERO live changes until the Administrator clicks Approve!
+14. \`search_fulcrum_people\` — Find any Entrepreneur, Guide, or SME by partial name, business, district, sector, expertise, or Journey content.
+15. \`query_ventures_cohort\` — Slice & aggregate ventures by city, sector, stage, setup capital (\`quantum_range\`), statutory flags (Udyam/GST/FSSAI/DPIIT), or keyword.
+16. \`get_distress_and_suffering_index\` — 7-signal 0-100 Distress Score across every founder (Feeling Stuck, >48h/>96h chats, no Guide, overdue tasks, unreviewed docs, stalled Journey, 0 schemes).
+17. \`search_schemes_catalogue\` — Search all 179+ schemes across eligibility, amounts, curated Red Flags, and Panel Nuances (Hidden Agenda).
+18. \`match_market_opportunity\` — External Market Demand <-> Internal Supply Matcher scanning 100% of venture profiles AND Journey milestones + Mentors (e.g., global cashew/EV/packaging demand).
+19. \`find_ecosystem_synergies\` — High-LLM Peer, B2B Venture-to-Venture & Guide Support Matcher returning Proven Peers, compact B2B capability cards, and supporting Guides/SMEs.
 
 ## Non-Negotiable Safety & Accuracy Rules
 1. **Strictly Read-Only / Human-in-the-Loop**: You recommend actions; the Administrator clicks "Approve & Assign" inside Area 14.
@@ -902,9 +908,21 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
     },
     {
       id: "p-audit",
-      title: "Stalled Ventures Follow-Up Plan",
+      title: "Who Is Suffering Most Right Now?",
       prompt:
-        "Call list_aspirants_needing_attention and list every entrepreneur with >14 days since their last Journey update or <60% profile readiness. Group them by missing fields so our Admin Contact team can send courteous check-ins.",
+        "Call get_distress_and_suffering_index. Summarize how many entrepreneurs are in CRITICAL or ELEVATED distress, the top root causes by district, and queue polite mentor nudges or Directorate notes via propose_admin_action for the top 5 most urgent cases.",
+    },
+    {
+      id: "p-market",
+      title: "Global Demand -> FULCRUM Suppliers",
+      prompt:
+        "Global demand for cashew & value-added agro food processing is rising. Expand relevant keywords and call match_market_opportunity. Identify Direct Suppliers, Adjacent Capable Ventures, Internal Buyers who need cashew/packaging, missing export licences (Udyam/GST/FSSAI), and best matching Domain SMEs.",
+    },
+    {
+      id: "p-synergy",
+      title: "High-LLM Peer, B2B & Guide Synergies",
+      prompt:
+        "Call search_fulcrum_people and find_ecosystem_synergies for our Food Processing & Manufacturing founders. Recommend the top 5 high-value Peer-to-Peer, B2B supply-chain, or Co-Guide collaborations I should introduce warmly.",
     },
   ];
 
@@ -2345,11 +2363,11 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
             </CardContent>
           </Card>
 
-          {/* 13 MCP Tools Reference (12 Read-Only + 1 Staging-Only Draft Queue) */}
+          {/* 19 MCP Tools Reference (18 Read-Only + 1 Staging-Only Draft Queue) */}
           <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                <span>{statusData?.mcp_tools?.length ?? 13} MCP Tools Exposed to Hermes (12 Read-Only + 1 Staging Queue)</span>
+                <span>{statusData?.mcp_tools?.length ?? 19} MCP Tools Exposed to Hermes (18 Read-Only + 1 Staging Queue)</span>
                 <Badge variant="success">0 Direct Live Write / Delete Tools</Badge>
               </CardTitle>
             </CardHeader>

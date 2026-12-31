@@ -49,6 +49,7 @@ import {
 } from "@worker/services/governance.service";
 import {
   findMentorCandidatesForAspirant,
+  getAspirantDossierForHermes,
   getHermesOverview,
   getOverdueConsultationExcerpts,
   getSchemeUnlockBottlenecks,
@@ -57,6 +58,14 @@ import {
   nudgeAssignedMentorForTicket,
   postDirectorateInterventionNote,
 } from "@worker/services/hermes.service";
+import {
+  findEcosystemSynergies,
+  getDistressAndSufferingIndex,
+  matchMarketOpportunity,
+  queryVenturesCohort,
+  searchFulcrumPeople,
+  searchSchemesCatalogue,
+} from "@worker/services/hermes-intelligence.service";
 import {
   approveHermesProposal,
   batchApproveHermesProposals,
@@ -1530,5 +1539,226 @@ describe("FULL 4-ROLE END-TO-END SIMULATION & CHAOS ENGINEERING AUDIT", () => {
 
     const autoRes = await generateDeterministicMorningQueue(client);
     expect(autoRes.generated_at).toBeTruthy();
+  });
+
+  it("ACT IX — Universal Hermes Super-Tools: Profile+Journey Search, Chennai Cohort Capital, Distress Index, Global Cashew Market Matcher & High-LLM Ecosystem Synergies", async () => {
+    const { sim, client, actors } = seedEcosystem();
+
+    // Seed 3 diverse entrepreneurs (Cashew exporter in Cuddalore, Organic Snack buyer in Chennai, Packaging supplier in Coimbatore)
+    const cashewId = "dddd1111-1111-4000-8000-000000000101";
+    const snackBuyerId = "dddd1111-1111-4000-8000-000000000102";
+    const pouchMakerId = "dddd1111-1111-4000-8000-000000000103";
+
+    sim.tables.profiles.push(
+      {
+        id: cashewId,
+        email: "secret.cashew@example.com",
+        phone: "+919840998877",
+        full_name: "Pravin Cashew Agro",
+        role: "aspirant",
+        district: "Cuddalore",
+        state: "Tamil Nadu",
+        is_active: true,
+        account_status: "ACTIVE",
+        created_at: new Date(Date.now() - 40 * 86400_000).toISOString(),
+        profile_data: {
+          personal: { education: "B.Sc Agriculture", experience_years: "6" },
+          demographics: { state: "Tamil Nadu", district: "Cuddalore", is_udyam_registered: true, is_fssai_registered: true, is_gst_registered: true },
+          business: {
+            business_name: "Panruti Gold Cashews",
+            sector: "Food Processing & Agribusiness",
+            subsector: "Cashew & Tree Nuts",
+            stage: "Revenue / Early Traction",
+            business_type: "Proprietorship",
+            description: "Grading, roasting and vacuum-packing organic Panruti cashew kernels for domestic & export markets.",
+            problem_statement: "Need automated colour-sorter machinery and eco-friendly export pouches.",
+            target_customers: "Dry-fruit wholesalers, supermarkets & Middle East exporters",
+            assistance_goal: "Capital Subsidy / Export Scaling",
+            quantum_range: "Rs 25L - Rs 1Cr",
+          },
+          case_workflow_hub: {
+            actions: [{ id: "a1", title: "Obtain APEDA & IEC Code", owner_role: "aspirant", status: "VERIFIED", due_date: "2026-12-01" }],
+            documents: [{ id: "d1", title: "Cashew_DPR_Final.pdf", category: "DPR", review_status: "VERIFIED" }],
+            sessions: [
+              {
+                id: "s1",
+                title: "Export Packaging Review",
+                status: "COMPLETED",
+                aspirant_pulse: "CLEAR_AND_HELPFUL",
+                wrap_up: {
+                  discussed: "Vacuum pouch oxygen barrier testing",
+                  decisions: "Source pouches from Coimbatore packaging partner",
+                  next_steps: "Apply for PMFME machinery subsidy",
+                },
+              },
+            ],
+            mentor_brief: { handover_notes: "PRIVATE_MENTOR_HANDOVER_NEVER_EXPOSE_TO_HERMES" },
+          },
+        },
+      },
+      {
+        id: snackBuyerId,
+        email: "secret.chennai.bar@example.com",
+        full_name: "Ananya Energy Bars",
+        role: "aspirant",
+        district: "Chennai",
+        state: "Tamil Nadu",
+        is_active: true,
+        account_status: "ACTIVE",
+        created_at: new Date(Date.now() - 25 * 86400_000).toISOString(),
+        profile_data: {
+          demographics: { state: "Tamil Nadu", district: "Chennai", is_udyam_registered: true, is_fssai_registered: false },
+          business: {
+            business_name: "Madras NutriBars",
+            sector: "Food Processing & Agribusiness",
+            stage: "MVP / Prototype",
+            business_type: "Private Limited",
+            description: "Healthy millet and date protein bars crafted in Chennai.",
+            problem_statement: "Looking for reliable bulk cashew and roasted nut supplier plus FSSAI registration guidance.",
+            target_customers: "Urban fitness consumers in Chennai",
+            assistance_goal: "Working Capital + FSSAI",
+            quantum_range: "Rs 10L - Rs 25L",
+          },
+          case_workflow_hub: {
+            actions: [{ id: "a2", title: "Apply FSSAI Form B", owner_role: "aspirant", status: "TODO", due_date: "2024-05-01" }],
+            sessions: [{ id: "s2", title: "Onboarding", status: "COMPLETED", aspirant_pulse: "FEELING_STUCK" }],
+          },
+        },
+      },
+      {
+        id: pouchMakerId,
+        email: "secret.pouch@example.com",
+        full_name: "Senthil EcoPack",
+        role: "aspirant",
+        district: "Coimbatore",
+        state: "Tamil Nadu",
+        is_active: true,
+        account_status: "ACTIVE",
+        created_at: new Date(Date.now() - 30 * 86400_000).toISOString(),
+        profile_data: {
+          demographics: { state: "Tamil Nadu", district: "Coimbatore", is_udyam_registered: true, is_gst_registered: true },
+          business: {
+            business_name: "Kongu EcoPack Pouches",
+            sector: "Manufacturing & Engineering",
+            subsector: "Food-Grade Packaging",
+            stage: "Revenue / Early Traction",
+            business_type: "Private Limited",
+            description: "Manufactures nitrogen-flush moisture-barrier pouches for food, spice and dry-fruit exporters.",
+            problem_statement: "Expanding B2B food-processor clientele across Tamil Nadu.",
+            target_customers: "Food processing MSMEs, cashew & millet brands",
+            assistance_goal: "Market Linkage",
+            quantum_range: "Rs 25L - Rs 1Cr",
+          },
+        },
+      }
+    );
+
+    sim.tables.user_roles.push(
+      { id: crypto.randomUUID(), user_id: cashewId, role: "aspirant", status: "active" },
+      { id: crypto.randomUUID(), user_id: snackBuyerId, role: "aspirant", status: "active" },
+      { id: crypto.randomUUID(), user_id: pouchMakerId, role: "aspirant", status: "active" }
+    );
+
+    sim.tables.schemes.push({
+      id: "SCH-PMFME-CASHEW",
+      name: "PMFME Micro Food Processing Subsidy",
+      agency: "MoFPI / TN DIC",
+      scheme_type: "Central Govt",
+      category_type: "Subsidy",
+      amount: "35% subsidy up to Rs 10 Lakhs",
+      sectors: ["Food Processing & Agribusiness"],
+      state_scope: "Tamil Nadu",
+      is_active: true,
+      red_flags: ["Second-hand roasting machines are ineligible"],
+      hidden_agenda: ["ODOP district agro-products get priority screening"],
+    });
+
+    await assignGuide(client, { aspirantId: cashewId, guideId: IDS.guideA, adminId: IDS.admin });
+    await assignSme(client, { aspirantId: cashewId, smeId: IDS.smeClear, adminId: IDS.admin });
+
+    // Log Journey events (including a keyword ONLY inside Journey to verify Journey indexing!)
+    const cashewActor: VerifiedActor = {
+      ...actors.aspA,
+      id: cashewId,
+      email: "secret.cashew@example.com",
+    };
+    await addJourneyEvent(client, cashewActor, {
+      aspirantId: cashewId,
+      actorRole: "aspirant",
+      eventType: "manual_milestone",
+      title: "Completed W240 Cashew Kernel Export Lab Test",
+      description: "Achieved moisture <5% certification; buyer inquiry from Dubai for 2 tons/month. Call 9840998877.",
+    });
+
+    sim.tables.scheme_releases.push({
+      id: crypto.randomUUID(),
+      aspirant_id: cashewId,
+      scheme_id: "SCH-PMFME-CASHEW",
+      status: "RELEASED",
+      application_stage: "Approved",
+      released_at: new Date().toISOString(),
+    });
+
+    // 1. Tool #14 (search_fulcrum_people): finds "Pravin" AND finds by Journey-only keyword "W240"
+    const byName = await searchFulcrumPeople(client, { query: "Pravin" });
+    expect(byName.matches.some((m) => m.id === cashewId)).toBe(true);
+    const byJourneyKw = await searchFulcrumPeople(client, { query: "W240" });
+    expect(byJourneyKw.matches.some((m) => m.id === cashewId && m.matched_in.includes("journey"))).toBe(true);
+
+    // 2. Enriched get_aspirant_dossier: deep profile + Journey (PII scrubbed!) + Case Hub wrap-ups + ZERO private handover notes!
+    const dossier = await getAspirantDossierForHermes(client, cashewId);
+    expect(dossier?.venture_context_untrusted.problem_statement).toContain("colour-sorter");
+    expect(dossier?.assigned_guides[0].display_name).toBeTruthy();
+    expect(dossier?.released_schemes[0].scheme_name).toBe("PMFME Micro Food Processing Subsidy");
+    expect(dossier?.case_hub_summary.sessions[0].wrap_up?.decisions).toContain("Coimbatore packaging");
+    expect(dossier?.execution_momentum_metrics.verified_actions_count).toBe(1);
+    const dossierJson = JSON.stringify(dossier);
+    expect(dossierJson).not.toContain("PRIVATE_MENTOR_HANDOVER_NEVER_EXPOSE_TO_HERMES");
+    expect(dossierJson).not.toContain("9840998877");
+    expect(dossierJson).toContain("[redacted-phone]");
+
+    // 3. Tool #15 (query_ventures_cohort): Chennai cohort + quantum_range capital targets
+    const chennaiCohort = await queryVenturesCohort(client, { district: "Chennai", sector: "Food Processing" });
+    expect(chennaiCohort.total_matching).toBeGreaterThanOrEqual(1);
+    expect(chennaiCohort.aggregates.by_quantum_range["Rs 10L - Rs 25L"]).toBe(1);
+
+    // 4. Tool #16 (get_distress_and_suffering_index): Ananya (Feeling Stuck + No Guide + Overdue task) scores CRITICAL!
+    const distress = await getDistressAndSufferingIndex(client);
+    const ananyaDistress = distress.ranked_cases.find((c) => c.aspirant_id === snackBuyerId);
+    expect(ananyaDistress).toBeTruthy();
+    expect(ananyaDistress!.distress_score).toBeGreaterThanOrEqual(60);
+    expect(ananyaDistress!.tier).toBe("CRITICAL");
+
+    // 5. Tool #17 (search_schemes_catalogue): surfaces Red Flags & Panel Nuances
+    const schemeHits = await searchSchemesCatalogue(client, { query: "PMFME", state_scope: "Tamil Nadu" });
+    expect(schemeHits.total_matching).toBeGreaterThanOrEqual(1);
+    const cashewScheme = schemeHits.schemes.find((s) => s.id === "SCH-PMFME-CASHEW")!;
+    expect((cashewScheme.red_flags as string[])[0]).toContain("Second-hand");
+    expect((cashewScheme.panel_nuances_hidden_agenda as string[])[0]).toContain("ODOP");
+
+    // 6. Tool #18 (match_market_opportunity): Global Cashew Demand finds Direct Supplier + Internal Demand Buyer + Packaging Adjacent!
+    const market = await matchMarketOpportunity(client, {
+      opportunity: "Global cashew export demand",
+      keywords: ["cashew", "nuts", "roasting", "packaging", "export"],
+      sector_hint: "Food Processing",
+    });
+    expect(market.direct_suppliers.some((s) => s.aspirant_id === cashewId && s.matched_in_journey)).toBe(true);
+    expect(market.potential_internal_demand.some((b) => b.aspirant_id === snackBuyerId)).toBe(true);
+    expect(
+      [...market.direct_suppliers, ...market.adjacent_capable_ventures].some((v) => v.aspirant_id === pouchMakerId)
+    ).toBe(true);
+    expect(JSON.stringify(market)).not.toContain("secret.cashew@example.com");
+
+    // 7. Tool #19 (find_ecosystem_synergies):
+    // - For Ananya (missing FSSAI, MVP): finds Pravin Cashew as a Proven Peer Mentor (has FSSAI + Approved PMFME!) + EcoPack B2B!
+    // - Also works when targeting a Guide directly!
+    const aspSynergy = await findEcosystemSynergies(client, { person_id: snackBuyerId });
+    expect(aspSynergy.proven_peer_mentors.some((p) => p.aspirant_id === cashewId && p.already_achieved.includes("FSSAI Licensed"))).toBe(true);
+    expect(aspSynergy.complementary_b2b_ventures.some((v) => v.aspirant_id === pouchMakerId)).toBe(true);
+    expect(JSON.stringify(aspSynergy)).not.toContain("PRIVATE_MENTOR_HANDOVER_NEVER_EXPOSE_TO_HERMES");
+
+    const guideSynergy = await findEcosystemSynergies(client, { person_id: IDS.guideA });
+    expect((guideSynergy.target as { role?: string })?.role).toBe("guide");
+    expect(guideSynergy.supporting_guides_and_smes.some((m) => m.id === IDS.guideA)).toBe(false);
   });
 });

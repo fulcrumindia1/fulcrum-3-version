@@ -45,6 +45,14 @@ import {
   proposeHermesAdminAction,
   rejectHermesProposal,
 } from "../services/hermes-queue.service";
+import {
+  findEcosystemSynergies,
+  getDistressAndSufferingIndex,
+  matchMarketOpportunity,
+  queryVenturesCohort,
+  searchFulcrumPeople,
+  searchSchemesCatalogue,
+} from "../services/hermes-intelligence.service";
 import { getSanitizedWorkflowSignalsForHermes } from "../services/mentorship-workflows.service";
 import { getGrafanaTelemetry, type TelemetryRange } from "../services/telemetry.service";
 
@@ -75,7 +83,7 @@ const MCP_TOOLS = [
   },
   {
     name: "get_aspirant_dossier",
-    description: "Returns sanitized venture profile, statutory flags, missing fields, last 10 Journey milestones, and open consultation summaries for one entrepreneur.",
+    description: "Returns deep sanitized venture profile (business description, problem statement, target customers, setup capital quantum_range, statutory flags), assigned mentors, released schemes, up to 30 chronological Journey milestones, Case Hub tasks/call wrap-ups, and execution momentum metrics for mindset & strategy analysis.",
     inputSchema: {
       type: "object",
       properties: { aspirant_id: { type: "string", description: "Entrepreneur UUID" } },
@@ -166,6 +174,112 @@ const MCP_TOOLS = [
         payload: { type: "object", description: "Action-specific arguments validated server-side" },
       },
       required: ["action_type", "title", "rationale", "payload"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_fulcrum_people",
+    description: "Universal lookup across active Entrepreneurs, Guides, and Domain SMEs by partial name, business name, district, sector, expertise, or Journey content (returns UUIDs so you can fetch full dossiers or synergies).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Name, business, keyword, or topic (e.g., 'Pravin', 'Millet', 'FSSAI')" },
+        role: { type: "string", enum: ["aspirant", "guide", "sme", "all"] },
+        district: { type: "string" },
+        sector: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "query_ventures_cohort",
+    description: "Universal cohort filter & statistical aggregator across active ventures (profiles + journeys). Filter by district, state, sector, stage, business_type, quantum_range, statutory flags (udyam/gst/fssai/dpiit/startuptn), mentor/scheme status, or keyword; returns capital/quantum distributions, statutory rates, and matching ventures.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        district: { type: "string" },
+        state: { type: "string" },
+        sector: { type: "string" },
+        stage: { type: "string" },
+        business_type: { type: "string" },
+        assistance_goal: { type: "string" },
+        quantum_range: { type: "string" },
+        has_guide: { type: "boolean" },
+        has_sme: { type: "boolean" },
+        has_released_schemes: { type: "boolean" },
+        udyam: { type: "boolean" },
+        gst: { type: "boolean" },
+        fssai: { type: "boolean" },
+        dpiit: { type: "boolean" },
+        startuptn: { type: "boolean" },
+        min_completion_pct: { type: "number" },
+        max_completion_pct: { type: "number" },
+        keyword: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_distress_and_suffering_index",
+    description: "Computes a transparent 0-100 Distress Score across ALL 7 real suffering signals (Feeling Stuck pulse, chats >48h/>96h, no Guide, stalled Journey >14d/>30d, overdue tasks, unreviewed vault docs, profile/scheme stalls) with breakdowns by district, sector, and root cause.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        district: { type: "string" },
+        sector: { type: "string" },
+        min_score: { type: "number" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_schemes_catalogue",
+    description: "Searches all 179+ active Central, State & Private funding schemes across eligibility, sectors, amounts, curated Red Flags, and Panel Nuances (Hidden Agenda).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        state_scope: { type: "string" },
+        sector: { type: "string" },
+        category_type: { type: "string" },
+        scheme_type: { type: "string" },
+        stage: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "match_market_opportunity",
+    description: "External Market Demand <-> Internal Supply-Chain Matcher. Scans 100% of active venture profiles AND Journey milestones + Mentors to identify Direct Suppliers, Adjacent Capable Ventures, Internal Demand/Buyers, missing supply/export licences, and matching Domain SMEs for any product or market trend (e.g., global cashew demand).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        opportunity: { type: "string", description: "Market demand or opportunity description (e.g., 'Global cashew export demand')" },
+        keywords: { type: "array", items: { type: "string" }, description: "Expanded synonyms/related domain keywords" },
+        sector_hint: { type: "string" },
+        district: { type: "string" },
+        limit: { type: "number" },
+      },
+      required: ["opportunity"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "find_ecosystem_synergies",
+    description: "High-LLM Peer, B2B Venture-to-Venture & Guide Support Matcher. Given an Entrepreneur or Guide (by person_id or name query), pulls their Profile + Journey needs alongside Proven Peers (who already cleared Udyam/FSSAI/DPIIT/Revenue/Schemes), compact B2B Network Capability Cards for deep LLM reasoning, and supporting Guides/SMEs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person_id: { type: "string", description: "Optional Entrepreneur, Guide, or SME UUID" },
+        query: { type: "string", description: "Optional name or theme (e.g., 'Pravin' or 'Food Packaging')" },
+        sector: { type: "string" },
+        district: { type: "string" },
+        limit: { type: "number" },
+      },
       additionalProperties: false,
     },
   },
@@ -325,6 +439,83 @@ hermesMcpRoutes.post("/", async (c) => {
         toolResult = await proposeHermesAdminAction(adminClient, parsed.data, "hermes_mcp");
         break;
       }
+      case "search_fulcrum_people":
+        toolResult = await searchFulcrumPeople(adminClient, {
+          query: typeof args.query === "string" ? args.query : undefined,
+          role:
+            args.role === "aspirant" || args.role === "guide" || args.role === "sme" || args.role === "all"
+              ? args.role
+              : "all",
+          district: typeof args.district === "string" ? args.district : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "query_ventures_cohort":
+        toolResult = await queryVenturesCohort(adminClient, {
+          district: typeof args.district === "string" ? args.district : undefined,
+          state: typeof args.state === "string" ? args.state : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          stage: typeof args.stage === "string" ? args.stage : undefined,
+          business_type: typeof args.business_type === "string" ? args.business_type : undefined,
+          assistance_goal: typeof args.assistance_goal === "string" ? args.assistance_goal : undefined,
+          quantum_range: typeof args.quantum_range === "string" ? args.quantum_range : undefined,
+          has_guide: typeof args.has_guide === "boolean" ? args.has_guide : undefined,
+          has_sme: typeof args.has_sme === "boolean" ? args.has_sme : undefined,
+          has_released_schemes: typeof args.has_released_schemes === "boolean" ? args.has_released_schemes : undefined,
+          udyam: typeof args.udyam === "boolean" ? args.udyam : undefined,
+          gst: typeof args.gst === "boolean" ? args.gst : undefined,
+          fssai: typeof args.fssai === "boolean" ? args.fssai : undefined,
+          dpiit: typeof args.dpiit === "boolean" ? args.dpiit : undefined,
+          startuptn: typeof args.startuptn === "boolean" ? args.startuptn : undefined,
+          min_completion_pct: typeof args.min_completion_pct === "number" ? args.min_completion_pct : undefined,
+          max_completion_pct: typeof args.max_completion_pct === "number" ? args.max_completion_pct : undefined,
+          keyword: typeof args.keyword === "string" ? args.keyword : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "get_distress_and_suffering_index":
+        toolResult = await getDistressAndSufferingIndex(adminClient, {
+          district: typeof args.district === "string" ? args.district : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          min_score: typeof args.min_score === "number" ? args.min_score : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "search_schemes_catalogue":
+        toolResult = await searchSchemesCatalogue(adminClient, {
+          query: typeof args.query === "string" ? args.query : undefined,
+          state_scope: typeof args.state_scope === "string" ? args.state_scope : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          category_type: typeof args.category_type === "string" ? args.category_type : undefined,
+          scheme_type: typeof args.scheme_type === "string" ? args.scheme_type : undefined,
+          stage: typeof args.stage === "string" ? args.stage : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "match_market_opportunity": {
+        const opp = String(args.opportunity || "").trim();
+        if (!opp) {
+          return c.json({ jsonrpc: "2.0", id, error: { code: -32602, message: "opportunity is required." } }, 400);
+        }
+        toolResult = await matchMarketOpportunity(adminClient, {
+          opportunity: opp,
+          keywords: Array.isArray(args.keywords) ? args.keywords.map(String) : undefined,
+          sector_hint: typeof args.sector_hint === "string" ? args.sector_hint : undefined,
+          district: typeof args.district === "string" ? args.district : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      }
+      case "find_ecosystem_synergies":
+        toolResult = await findEcosystemSynergies(adminClient, {
+          person_id: typeof args.person_id === "string" ? args.person_id : undefined,
+          query: typeof args.query === "string" ? args.query : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          district: typeof args.district === "string" ? args.district : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
       default:
         return c.json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown read-only tool: ${toolName}` } }, 404);
     }

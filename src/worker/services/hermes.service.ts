@@ -102,7 +102,7 @@ export const HERMES_EXCLUDED_PRIVACY_CATEGORIES = [
   "Internal Mentor-to-Admin governance directives",
 ] as const;
 
-function sanitizeText(input: unknown, maxLen = 280): string {
+export function sanitizeText(input: unknown, maxLen = 280): string {
   return String(input || "")
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/\s+/g, " ")
@@ -126,7 +126,7 @@ function getMissingProfileFields(p: ProfileRow): string[] {
   return missing;
 }
 
-function extractKeywords(text: string): string[] {
+export function extractKeywords(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
@@ -134,7 +134,7 @@ function extractKeywords(text: string): string[] {
     .filter((w) => w.length >= 3 && !["and", "the", "for", "with", "all", "other", "general", "services"].includes(w));
 }
 
-function getAssignedIds(rel: { guide_id?: string | null; guide_ids?: string[] | null; sme_id?: string | null; sme_ids?: string[] | null } | undefined) {
+export function getAssignedIds(rel: { guide_id?: string | null; guide_ids?: string[] | null; sme_id?: string | null; sme_ids?: string[] | null } | undefined) {
   const gSet = new Set<string>();
   const sSet = new Set<string>();
   if (rel?.guide_id) gSet.add(rel.guide_id);
@@ -144,7 +144,7 @@ function getAssignedIds(rel: { guide_id?: string | null; guide_ids?: string[] | 
   return { guideIds: Array.from(gSet), smeIds: Array.from(sSet) };
 }
 
-async function loadCoreSnapshot(adminClient: SupabaseClient) {
+export async function loadCoreSnapshot(adminClient: SupabaseClient) {
   const [profilesRes, rolesRes, relsRes, ticketsRes, releasesRes, eventsRes, inactivityRes, conflictsRes, schemesCountRes, complaintsCountRes] =
     await Promise.all([
       adminClient
@@ -217,11 +217,14 @@ async function loadCoreSnapshot(adminClient: SupabaseClient) {
   };
 }
 
-function toSanitizedAspirant(
+export function toSanitizedAspirant(
   p: ProfileRow,
   rel?: { guide_id?: string | null; guide_ids?: string[] | null; sme_id?: string | null; sme_ids?: string[] | null }
 ): SanitizedAspirantRecord {
   const pd = p.profile_data || {};
+  const rawPd = pd as Record<string, Record<string, unknown> | undefined>;
+  const stat = rawPd.statutory;
+  const biz = rawPd.business;
   const { guideIds, smeIds } = getAssignedIds(rel);
   return {
     id: p.id,
@@ -235,14 +238,14 @@ function toSanitizedAspirant(
     state: sanitizeText(p.state || pd.demographics?.state, 60) || "Tamil Nadu",
     completion_pct: calculateProfileCompletion(p),
     revenue_band: sanitizeText(pd.business?.revenue, 60) || "Not disclosed",
-    assistance_goal: sanitizeText(pd.assistance_need?.assistance_goal, 80) || "ALL",
-    quantum_range: sanitizeText(pd.assistance_need?.quantum_range, 60) || "ANY_AMOUNT",
+    assistance_goal: sanitizeText(pd.assistance_need?.assistance_goal || biz?.assistance_goal, 80) || "ALL",
+    quantum_range: sanitizeText(pd.assistance_need?.quantum_range || biz?.quantum_range, 60) || "ANY_AMOUNT",
     statutory: {
-      dpiit: Boolean(pd.demographics?.is_dpiit_recognized),
-      startuptn: Boolean(pd.demographics?.is_startuptn_registered),
-      udyam: Boolean(pd.demographics?.is_udyam_registered),
-      gst: Boolean(pd.demographics?.is_gst_registered),
-      fssai: Boolean(pd.demographics?.is_fssai_registered),
+      dpiit: Boolean(pd.demographics?.is_dpiit_recognized || stat?.is_dpiit_recognized),
+      startuptn: Boolean(pd.demographics?.is_startuptn_registered || stat?.is_startuptn_registered),
+      udyam: Boolean(pd.demographics?.is_udyam_registered || stat?.is_udyam_registered),
+      gst: Boolean(pd.demographics?.is_gst_registered || stat?.is_gst_registered),
+      fssai: Boolean(pd.demographics?.is_fssai_registered || stat?.is_fssai_registered),
     },
     assigned_guide_ids: guideIds,
     assigned_sme_ids: smeIds,
@@ -387,25 +390,58 @@ export async function getAspirantDossierForHermes(adminClient: SupabaseClient, a
   if (!asp) return null;
 
   const san = toSanitizedAspirant(asp, snap.relByAsp.get(asp.id));
-  const recentEvents = snap.events
-    .filter((e) => e.aspirant_id === aspirantId)
-    .slice(0, 10)
-    .map((e) => {
-      const ed = (e.event_data || {}) as Record<string, unknown>;
-      return {
-        date: String(e.event_date || e.created_at || "").slice(0, 10),
-        actor_role: String(e.actor_role || "system"),
-        event_type: String(e.event_type || "update"),
-        title: sanitizeText(ed.title || e.event_type, 120),
-        description: sanitizeText(ed.description, 220),
-      };
-    });
+  const rawPd = (asp.profile_data || {}) as Record<string, Record<string, unknown> | undefined>;
+  const biz = rawPd.business || {};
+  const personal = rawPd.personal || {};
+
+  const aspEvents = snap.events.filter((e) => e.aspirant_id === aspirantId);
+  const recentEvents = aspEvents.slice(0, 30).map((e) => {
+    const ed = (e.event_data || {}) as Record<string, unknown>;
+    return {
+      date: String(e.event_date || e.created_at || "").slice(0, 10),
+      actor_role: String(e.actor_role || "system"),
+      event_type: String(e.event_type || "update"),
+      title: scrubPiiForExcerpt(ed.title || e.event_type, 140),
+      description: scrubPiiForExcerpt(ed.description, 350),
+    };
+  });
+
+  const nowMs = Date.now();
+  const latestEventMs = aspEvents[0]
+    ? Date.parse(String(aspEvents[0].created_at || aspEvents[0].event_date || ""))
+    : Number.NaN;
+  const daysSinceLastJourney = Number.isNaN(latestEventMs)
+    ? null
+    : Math.max(0, Math.floor((nowMs - latestEventMs) / (1000 * 3600 * 24)));
+
+  const guideMap = new Map(snap.guides.map((g) => [g.id, g]));
+  const smeMap = new Map(snap.smes.map((s) => [s.id, s]));
+  const assignedGuides = san.assigned_guide_ids.map((id) => {
+    const g = guideMap.get(id);
+    const gpd = g?.profile_data || {};
+    return {
+      id,
+      display_name: sanitizeText(g?.full_name, 80) || "Dedicated Guide",
+      district: sanitizeText(g?.district, 60) || "Tamil Nadu",
+      expertise: sanitizeText(gpd.expertise || gpd.professional?.expertise, 120) || "Mentorship",
+    };
+  });
+  const assignedSmes = san.assigned_sme_ids.map((id) => {
+    const s = smeMap.get(id);
+    const spd = s?.profile_data || {};
+    return {
+      id,
+      display_name: sanitizeText(s?.full_name, 80) || "Domain SME",
+      district: sanitizeText(s?.district, 60) || "Tamil Nadu",
+      expertise: sanitizeText(spd.expertise || spd.professional?.expertise, 120) || "Specialist Advisory",
+    };
+  });
 
   const openConsults = snap.tickets
     .filter((t) => t.aspirant_id === aspirantId && t.status !== "RESOLVED")
     .map((t) => ({
       id: String(t.id),
-      subject: sanitizeText(t.subject, 120),
+      subject: scrubPiiForExcerpt(t.subject, 120),
       category: String(t.category || "GENERAL"),
       priority: String(t.priority || "MEDIUM"),
       status: String(t.status || "OPEN"),
@@ -413,20 +449,109 @@ export async function getAspirantDossierForHermes(adminClient: SupabaseClient, a
       updated_at: String(t.updated_at || t.created_at || ""),
     }));
 
-  const releasedSchemes = snap.releases
-    .filter((r) => r.aspirant_id === aspirantId && r.status === "RELEASED")
-    .map((r) => ({
+  const aspReleases = snap.releases.filter((r) => r.aspirant_id === aspirantId && r.status === "RELEASED");
+  const schemeNameMap = new Map<string, { name: string; agency: string; amount: string }>();
+  if (aspReleases.length > 0) {
+    const sIds = Array.from(new Set(aspReleases.map((r) => String(r.scheme_id))));
+    const { data: sRows } = await adminClient
+      .from("schemes")
+      .select("id, name, agency, amount")
+      .in("id", sIds);
+    for (const s of (sRows || []) as Array<{ id: string; name?: string; agency?: string; amount?: string }>) {
+      schemeNameMap.set(s.id, {
+        name: sanitizeText(s.name, 140),
+        agency: sanitizeText(s.agency, 100),
+        amount: sanitizeText(s.amount, 80),
+      });
+    }
+  }
+
+  const releasedSchemes = aspReleases.map((r) => {
+    const meta = schemeNameMap.get(String(r.scheme_id));
+    return {
       scheme_id: String(r.scheme_id),
+      scheme_name: meta?.name || String(r.scheme_id),
+      agency: meta?.agency || "",
+      amount: meta?.amount || "",
       application_stage: String(r.application_stage || "Recommended"),
       released_at: r.released_at,
-    }));
+    };
+  });
+
+  // Sanitized Case Hub Execution Intelligence (Strictly excludes private mentor-only handover_notes & file URLs!)
+  const hub = rawPd.case_workflow_hub as
+    | {
+        actions?: Array<{ title?: string; owner_role?: string; priority?: string; status?: string; due_date?: string | null }>;
+        documents?: Array<{ title?: string; category?: string; review_status?: string; uploaded_at?: string }>;
+        sessions?: Array<{
+          title?: string;
+          scheduled_for?: string;
+          status?: string;
+          aspirant_pulse?: string | null;
+          wrap_up?: { discussed?: string; decisions?: string; next_steps?: string } | null;
+        }>;
+        mentor_brief?: { sme_referral_domain?: string; sme_referral_status?: string };
+      }
+    | undefined;
+
+  const todayIsoDate = new Date(nowMs).toISOString().slice(0, 10);
+  const actions = (hub?.actions || []).slice(0, 20).map((a) => ({
+    title: scrubPiiForExcerpt(a.title, 140),
+    owner_role: String(a.owner_role || "aspirant"),
+    priority: String(a.priority || "MEDIUM"),
+    status: String(a.status || "TODO"),
+    due_date: a.due_date || null,
+    is_overdue: a.status !== "VERIFIED" && Boolean(a.due_date && a.due_date < todayIsoDate),
+  }));
+  const documents = (hub?.documents || []).slice(0, 20).map((d) => ({
+    title: scrubPiiForExcerpt(d.title, 120),
+    category: String(d.category || "OTHER"),
+    review_status: String(d.review_status || "UNDER_REVIEW"),
+  }));
+  const sessions = (hub?.sessions || []).slice(0, 15).map((s) => ({
+    title: scrubPiiForExcerpt(s.title, 120),
+    scheduled_for: s.scheduled_for || null,
+    status: String(s.status || "SCHEDULED"),
+    aspirant_pulse: s.aspirant_pulse || null,
+    wrap_up: s.wrap_up
+      ? {
+          discussed: scrubPiiForExcerpt(s.wrap_up.discussed, 220),
+          decisions: scrubPiiForExcerpt(s.wrap_up.decisions, 220),
+          next_steps: scrubPiiForExcerpt(s.wrap_up.next_steps, 220),
+        }
+      : null,
+  }));
 
   return {
     data_as_of: snap.dataAsOf,
     aspirant: san,
-    venture_description_untrusted: sanitizeText(asp.profile_data?.business?.description, 400),
+    assigned_guides: assignedGuides,
+    assigned_smes: assignedSmes,
+    venture_context_untrusted: {
+      description: scrubPiiForExcerpt(biz.description, 1000),
+      problem_statement: scrubPiiForExcerpt(biz.problem_statement, 600),
+      target_customers: scrubPiiForExcerpt(biz.target_customers, 400),
+      founder_education: sanitizeText(personal.education, 80) || "Unspecified",
+      founder_experience_years: sanitizeText(personal.experience_years, 40) || "Unspecified",
+    },
+    venture_description_untrusted: scrubPiiForExcerpt(biz.description, 600),
     missing_fields: getMissingProfileFields(asp),
+    execution_momentum_metrics: {
+      journey_events_total: aspEvents.length,
+      aspirant_authored_events: aspEvents.filter((e) => e.actor_role === "aspirant").length,
+      mentor_authored_events: aspEvents.filter((e) => e.actor_role === "guide" || e.actor_role === "sme").length,
+      days_since_last_journey_event: daysSinceLastJourney,
+      verified_actions_count: actions.filter((a) => a.status === "VERIFIED").length,
+      overdue_actions_count: actions.filter((a) => a.is_overdue).length,
+      completed_sessions_count: sessions.filter((s) => s.status === "COMPLETED").length,
+      feeling_stuck_count: sessions.filter((s) => s.aspirant_pulse === "FEELING_STUCK").length,
+      pending_sme_referral:
+        hub?.mentor_brief?.sme_referral_status === "REQUESTED"
+          ? sanitizeText(hub.mentor_brief.sme_referral_domain || "Requested", 100)
+          : null,
+    },
     recent_journey_events: recentEvents,
+    case_hub_summary: { actions, documents, sessions },
     open_consultations: openConsults,
     released_schemes: releasedSchemes,
   };
@@ -874,7 +999,7 @@ export interface OverdueConsultationExcerpt {
   recently_nudged_at: string | null;
 }
 
-function scrubPiiForExcerpt(val: unknown, maxLen = 220): string {
+export function scrubPiiForExcerpt(val: unknown, maxLen = 220): string {
   const s = sanitizeText(val, maxLen);
   if (!s) return "";
   return s

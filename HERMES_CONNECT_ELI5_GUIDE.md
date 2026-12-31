@@ -29,7 +29,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 ┌─────────────────────────────────────┐
 │   CLOUDFLARE WORKER (FULCRUM 3.0)   │
 │   • Checks HERMES_READ_KEY          │
-│   • 12 Read-Only + 1 Draft Queue    │
+│   • 18 Read-Only + 1 Draft Queue    │
 │   • Strips emails, phones, photos,  │
 │     complaints & private notes      │
 └──────────────────┬──────────────────┘
@@ -46,7 +46,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ### Three Huge Things to Understand First (ELI5)
 1. **One-Way Outbound Only (Zero Open Ports):** Your personal computer calls Cloudflare over normal HTTPS—just like opening a website. Cloudflare **never** reaches back into your laptop. You need **zero VPNs, zero tunnels, and zero router port-forwarding**.
-2. **Hermes Can NEVER Mutate Live Records Directly:** There are **12 strictly read-only tools** plus **1 staging-only draft tool (`propose_admin_action`)** behind `/api/v1/mcp/hermes`, and **0 direct live write/delete tools**. Even when Hermes proposes a Guide assignment, overdue note, mentor nudge, or newly discovered government scheme, it lands strictly as a **`PENDING` draft card** in **Area 14 → Approve Queue**. Nothing touches a real entrepreneur, mentor, or database record until **you** click **Approve & Execute** (or **Approve Selected**).
+2. **Hermes Can NEVER Mutate Live Records Directly:** There are **18 strictly read-only tools** plus **1 staging-only draft tool (`propose_admin_action`)** behind `/api/v1/mcp/hermes`, and **0 direct live write/delete tools**. Even when Hermes proposes a Guide assignment, overdue note, mentor nudge, or newly discovered government scheme, it lands strictly as a **`PENDING` draft card** in **Area 14 → Approve Queue**. Nothing touches a real entrepreneur, mentor, or database record until **you** click **Approve & Execute** (or **Approve Selected**).
 3. **Hard Privacy Wall:** Before any JSON leaves Cloudflare to Hermes, FULCRUM automatically strips:
    - Personal emails & phone numbers (PII)
    - Private entrepreneur & mentor photographs
@@ -58,16 +58,16 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ---
 
-## 2. What All 13 MCP Tools Do (Hermes's Superpowers)
+## 2. What All 19 MCP Tools Do (Hermes's Superpowers)
 
-Once connected, Hermes automatically discovers these exact 13 tools from FULCRUM (12 strictly read-only + 1 staging-only draft card tool):
+Once connected, Hermes automatically discovers these exact 19 tools from FULCRUM (18 strictly read-only + 1 staging-only draft card tool):
 
 | # | Tool Name | What Question It Answers (ELI5) |
 |---|---|---|
 | 1 | `get_institutional_overview` | *"Give me our live dashboard KPIs: active ventures, unassigned founders, NDA Guides/SMEs, open chats, and sector/district breakdown."* |
 | 2 | `list_aspirants_needing_attention` | *"Who needs urgent help right now (no Guide, chat waiting >48h, profile <60%, stalled >14d, or ready for schemes)?"* |
 | 3 | `list_unassigned_aspirants` | *"List every active entrepreneur who still doesn't have a Dedicated Guide."* |
-| 4 | `get_aspirant_dossier` | *"Pull up everything sanitized about Entrepreneur X: business profile, statutory flags (Udyam/GST/DPIIT/FSSAI), missing fields, last 10 Journey milestones, and open consultations."* |
+| 4 | `get_aspirant_dossier` | *"Pull up everything sanitized about Entrepreneur X: full business profile, problem statement, setup capital range, up to 30 Journey milestones, Case Hub tasks/call wrap-ups, assigned mentors, and execution momentum for mindset analysis."* |
 | 5 | `find_mentor_candidates` | *"Rank the best NDA-signed, conflict-free Guides or SMEs for Entrepreneur X with fit scores, district match, current workload, and evidence."* |
 | 6 | `get_mentor_workload_summary` | *"Which Guides or SMEs are overloaded right now, and who has capacity or SLA inactivity alerts?"* |
 | 7 | `get_consultation_backlog` | *"List every open consultation sorted from oldest waiting to newest."* |
@@ -77,6 +77,12 @@ Once connected, Hermes automatically discovers these exact 13 tools from FULCRUM
 | 11 | `get_overdue_consultation_excerpts` | *"Why are these chats stuck past 48h? Show PII-scrubbed excerpts ONLY for overdue >48h threads (routine <48h chats stay private) and draft polite Directorate notes."* |
 | 12 | `get_scheme_unlock_bottlenecks` | *"Which Guides have profile-ready (≥60%) founders with 0 released schemes, and which top 2 funding schemes should each Guide review today?"* |
 | 13 | `propose_admin_action` | ***(Staging-Only Draft Tool)*** *"Drop a ready-to-approve card (`ASSIGN_GUIDE`, `ASSIGN_SME`, `POST_DIRECTORATE_NOTE`, `NUDGE_MENTOR`, or `DRAFT_SCHEME`) into Area 14 → Approve Queue so the Admin can review and execute in 1 click."* |
+| 14 | `search_fulcrum_people` | *"Find anyone (`Pravin`, `Chennai`, `Millet`, `Food Tech`) across Entrepreneurs, Guides & SMEs — scanning both profiles AND Journey milestones."* |
+| 15 | `query_ventures_cohort` | *"Filter & aggregate by city, sector, stage, setup capital (`quantum_range`), or statutory flags (Udyam/GST/FSSAI/DPIIT) — e.g., Chennai Food Processing capital targets & readiness."* |
+| 16 | `get_distress_and_suffering_index` | *"How many users are currently suffering across all 7 real signals (`Feeling Stuck`, >48h/>96h chats, no Guide, overdue tasks, unreviewed docs, stalled Journey, 0 schemes) and who needs rescue first?"* |
+| 17 | `search_schemes_catalogue` | *"Search all 179+ schemes across eligibility, amounts, curated Red Flags, and Panel Nuances (Hidden Agenda)."* |
+| 18 | `match_market_opportunity` | *"Global cashew / EV / solar / packaging demand is rising — scan all profiles AND Journey milestones to find Direct Suppliers, Adjacent Capable Ventures, Internal Buyers/Demand, missing licences, and matching SMEs!"* |
+| 19 | `find_ecosystem_synergies` | *"High-LLM Peer, B2B & Guide Support Matcher: who in FULCRUM already cleared FSSAI/funding to help Pravin, which B2B ventures complement each other, and which Guide/SME supports a founder or fellow Guide?"* |
 
 ---
 
