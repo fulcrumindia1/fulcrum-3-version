@@ -8,6 +8,8 @@ import type { AuthSessionContext, UserRole } from "@shared/types/database";
 import { api, clearStoredTokens } from "../lib/api";
 
 const WORKSPACE_STORAGE_KEY = "fulcrum_v3_active_workspace";
+// Hardened institutional policy: automatically lock & sign out idle Sole Admin tabs after 30 minutes
+const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 interface AuthContextValue {
   session: AuthSessionContext | null;
@@ -33,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return await api.get<AuthSessionContext>("/auth/me");
       } catch {
         clearStoredTokens();
+        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
         return null;
       }
     },
@@ -101,9 +104,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local state regardless
     }
     clearStoredTokens();
+    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
     queryClient.setQueryData(["auth", "me"], null);
     queryClient.clear();
   }, [queryClient]);
+
+  // Automatic 30-minute idle auto-logout strictly for Sole Administrator sessions
+  useEffect(() => {
+    if (!session?.is_sole_admin || typeof window === "undefined") return;
+    let timerId: ReturnType<typeof setTimeout>;
+    const resetIdleTimer = () => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        void logout().finally(() => {
+          if (window.location.pathname !== "/login") {
+            window.location.assign("/login");
+          }
+        });
+      }, ADMIN_IDLE_TIMEOUT_MS);
+    };
+    const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "touchstart", "scroll"];
+    resetIdleTimer();
+    for (const ev of events) window.addEventListener(ev, resetIdleTimer, { passive: true });
+    return () => {
+      clearTimeout(timerId);
+      for (const ev of events) window.removeEventListener(ev, resetIdleTimer);
+    };
+  }, [session?.is_sole_admin, logout]);
 
   const refreshSession = useCallback(async () => {
     await refetch();

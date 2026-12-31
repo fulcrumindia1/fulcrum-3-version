@@ -401,11 +401,12 @@ export function AppShell() {
           </div>
         )}
 
-        {/* Independently Scrollable Navigation List with Instant Tooltips & Section Dividers */}
+        {/* Independently Scrollable Navigation List with Instant Tooltips, Section Dividers & Bottom Scroll-Hint */}
+        <div className="relative flex-1 min-h-0 flex flex-col">
         <nav
           ref={desktopNavRef}
           onScroll={() => setRailTooltip(null)}
-          className={cn("flex-1 min-h-0 space-y-1 overflow-y-auto", sidebarCollapsed ? "p-2" : "p-3")}
+          className={cn("flex-1 min-h-0 space-y-1 overflow-y-auto pb-6", sidebarCollapsed ? "p-2 pb-6" : "p-3 pb-6")}
         >
           {navItems.map((item, idx) => {
             const prevSection = idx > 0 ? navItems[idx - 1].section : undefined;
@@ -453,6 +454,11 @@ export function AppShell() {
             );
           })}
         </nav>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-sidebar via-sidebar/80 to-transparent"
+        />
+        </div>
 
         {/* Zero-Delay Floating Tooltip for Collapsed Icon Rail (Never clipped by overflow-y-auto) */}
         {sidebarCollapsed && railTooltip && (
@@ -529,6 +535,17 @@ export function AppShell() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {/* Mobile & narrow-tablet quick search button (opens drawer with search field visible!) */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors md:hidden cursor-pointer"
+              aria-label="Open search and navigation"
+              title="Search & Menu"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
             <form onSubmit={handleGlobalSearch} className="relative hidden md:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input

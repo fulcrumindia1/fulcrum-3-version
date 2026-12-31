@@ -7,6 +7,7 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   CheckCircle2,
   Copy,
   Download,
@@ -57,6 +58,7 @@ export function AdminAspirantsPage() {
   const [caseTab, setCaseTab] = useState<"journey" | "workflow">("journey");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string>("");
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
   const { data: res, isLoading } = useQuery({
     queryKey: ["admin", "profiles", "aspirant", search, district, page],
@@ -80,7 +82,8 @@ export function AdminAspirantsPage() {
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   return (
@@ -107,8 +110,8 @@ export function AdminAspirantsPage() {
         <Skeleton className="h-56 w-full" />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          {/* Left Directory List */}
-          <Card className="lg:col-span-1">
+          {/* Left Directory List (Mobile/Tablet master view; always docked on lg+) */}
+          <Card className={`lg:col-span-1 ${mobileShowDetail ? "hidden lg:block" : "block"}`}>
             <CardHeader>
               <CardTitle>Entrepreneurs ({total})</CardTitle>
             </CardHeader>
@@ -116,17 +119,22 @@ export function AdminAspirantsPage() {
               {aspirants.map((a) => (
                 <button
                   key={a.id}
-                  onClick={() => setSelectedId(a.id)}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(a.id);
+                    setMobileShowDetail(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                   className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
                     selected?.id === a.id
-                      ? "border-indigo-500 bg-indigo-50/50"
-                      : "border-slate-100 hover:bg-slate-50"
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:bg-muted/50"
                   }`}
                 >
                   <UserAvatar name={a.full_name} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-bold text-slate-900">{a.full_name}</div>
-                    <div className="truncate text-[11px] text-slate-500">
+                    <div className="truncate text-xs font-bold text-foreground">{a.full_name}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
                       {a.profile_data?.business?.business_name || a.email}
                     </div>
                   </div>
@@ -138,15 +146,20 @@ export function AdminAspirantsPage() {
               {total > 25 && (
                 <div className="flex items-center justify-between pt-2">
                   <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</Button>
-                  <span className="text-xs text-slate-500">Page {page}</span>
+                  <span className="text-xs text-muted-foreground">Page {page}</span>
                   <Button size="sm" variant="outline" disabled={page * 25 >= total} onClick={() => setPage((p) => p + 1)}>Next</Button>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          {/* Right Detailed Record + Journey Spine */}
-          <div className="space-y-5 lg:col-span-2">
+          {/* Right Detailed Record + Journey Spine (Slides cleanly into view on mobile/tablet!) */}
+          <div className={`space-y-5 lg:col-span-2 ${mobileShowDetail ? "block" : "hidden lg:block"}`}>
+            <div className="lg:hidden">
+              <Button size="sm" variant="outline" onClick={() => setMobileShowDetail(false)} className="min-h-[38px]">
+                <ArrowLeft className="h-4 w-4" /> Back to Entrepreneurs ({total})
+              </Button>
+            </div>
             {selected ? (
               <>
                 <Card>
@@ -223,7 +236,7 @@ export function AdminAspirantsPage() {
                 </div>
 
                 {caseTab === "journey" ? (
-                  <JourneySpineView aspirantId={selected.id} actorRole="admin" canDownloadDossier />
+                  <JourneySpineView aspirantId={selected.id} actorRole="admin" canDownloadDossier={false} />
                 ) : (
                   <CaseWorkflowHub aspirantId={selected.id} mode="admin" />
                 )}

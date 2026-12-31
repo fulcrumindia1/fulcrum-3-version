@@ -21,10 +21,14 @@ import { handleScheduledTrigger } from "./workflows/queue-consumer";
 
 const app = new Hono<{ Bindings: WorkerEnv; Variables: AppVariables }>();
 
-// ── Global Security & Tracing Middleware ──
+// ── Global Security, Anti-Cache & Tracing Middleware ──
 app.use("/api/*", async (c, next) => {
   c.set("requestId", c.req.header("CF-Ray") || crypto.randomUUID());
   await next();
+  // Never allow browsers, bfcache, or shared proxies to cache authenticated JSON payloads
+  c.header("Cache-Control", "no-store, private, max-age=0");
+  c.header("Pragma", "no-cache");
+  c.header("Vary", "Cookie, Authorization");
 });
 
 app.use(

@@ -202,31 +202,54 @@ export function AdminLegalPage() {
   return (
     <Card>
       <CardHeader><CardTitle>Immutable Legal &amp; NDA Signature Audit Log ({records.length})</CardTitle></CardHeader>
-      <CardContent className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-            <tr>
-              <th className="py-2.5 pr-4">Signed Legal Name</th>
-              <th className="py-2.5 pr-4">Email Snapshot</th>
-              <th className="py-2.5 pr-4">Document</th>
-              <th className="py-2.5 pr-4">Phrase</th>
-              <th className="py-2.5 pr-4">SHA-256 Digest</th>
-              <th className="py-2.5">Accepted At</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {records.map((r) => (
-              <tr key={r.id}>
-                <td className="py-2.5 pr-4 font-bold text-slate-900">{r.typed_legal_name}</td>
-                <td className="py-2.5 pr-4 text-slate-600">{r.user_email_snapshot}</td>
-                <td className="py-2.5 pr-4"><Badge variant={r.doc_type.includes("nda") ? "brand" : "default"}>{r.doc_type} v{r.doc_version}</Badge></td>
-                <td className="py-2.5 pr-4"><Badge variant="success">{r.typed_acceptance_phrase}</Badge></td>
-                <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-500">{r.doc_hash.slice(0, 14)}…</td>
-                <td className="py-2.5 text-slate-500">{new Date(r.accepted_at).toLocaleString()}</td>
+      <CardContent>
+        {/* Mobile stacked card view (zero hidden columns or awkward horizontal table scrolling) */}
+        <div className="space-y-3 md:hidden">
+          {records.map((r) => (
+            <div key={r.id} className="rounded-xl border border-border bg-muted/20 p-3.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-foreground">{r.typed_legal_name}</span>
+                <Badge variant={r.doc_type.includes("nda") ? "brand" : "default"}>
+                  {r.doc_type} v{r.doc_version}
+                </Badge>
+              </div>
+              <div className="text-muted-foreground break-all">{r.user_email_snapshot}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="success">{r.typed_acceptance_phrase}</Badge>
+                <span className="font-mono text-[11px] text-muted-foreground">{r.doc_hash.slice(0, 14)}…</span>
+              </div>
+              <div className="text-[11px] text-muted-foreground">{new Date(r.accepted_at).toLocaleString()}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tablet & Desktop full audit table */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border text-[11px] uppercase text-muted-foreground">
+              <tr>
+                <th className="py-2.5 pr-4">Signed Legal Name</th>
+                <th className="py-2.5 pr-4">Email Snapshot</th>
+                <th className="py-2.5 pr-4">Document</th>
+                <th className="py-2.5 pr-4">Phrase</th>
+                <th className="py-2.5 pr-4">SHA-256 Digest</th>
+                <th className="py-2.5">Accepted At</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {records.map((r) => (
+                <tr key={r.id}>
+                  <td className="py-2.5 pr-4 font-bold text-foreground">{r.typed_legal_name}</td>
+                  <td className="py-2.5 pr-4 text-muted-foreground">{r.user_email_snapshot}</td>
+                  <td className="py-2.5 pr-4"><Badge variant={r.doc_type.includes("nda") ? "brand" : "default"}>{r.doc_type} v{r.doc_version}</Badge></td>
+                  <td className="py-2.5 pr-4"><Badge variant="success">{r.typed_acceptance_phrase}</Badge></td>
+                  <td className="py-2.5 pr-4 font-mono text-[11px] text-muted-foreground">{r.doc_hash.slice(0, 14)}…</td>
+                  <td className="py-2.5 text-muted-foreground">{new Date(r.accepted_at).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </CardContent>
     </Card>
   );
@@ -267,16 +290,16 @@ export function AdminComplaintsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 text-rose-600" />
-                  <span className="font-bold text-slate-900">
+                  <span className="font-bold text-foreground">
                     {c.aspirant_name} → Concerning: {c.guide_name}
                   </span>
                   <Badge variant="danger">{c.reason.replace(/_/g, " ")}</Badge>
                 </div>
                 <Badge variant={c.status === "RESOLVED" ? "success" : c.status === "PENDING" ? "warning" : "info"}>{c.status}</Badge>
               </div>
-              <p className="rounded-xl bg-slate-50 p-3 text-slate-700">{c.details}</p>
+              <p className="rounded-xl border border-border bg-muted/40 p-3 text-foreground">{c.details}</p>
               {c.resolution_notes && (
-                <p className="rounded-xl bg-emerald-50 p-2.5 text-emerald-950"><strong>Resolution Notes:</strong> {c.resolution_notes}</p>
+                <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-foreground"><strong>Resolution Notes:</strong> {c.resolution_notes}</p>
               )}
               {c.status !== "RESOLVED" && c.status !== "DISMISSED" && (
                 <div className="flex flex-col gap-2 sm:flex-row">

@@ -197,8 +197,9 @@ export function JourneySpineView({ aspirantId, actorRole, canDownloadDossier = f
       a.download = `FULCRUM_Dossier_${aspirantId.slice(0, 8)}.pdf`;
       a.click();
     } else {
-      window.open(url, "_blank", "noopener");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     toast({ type: "success", title: "Executive Dossier generated" });
   };
 

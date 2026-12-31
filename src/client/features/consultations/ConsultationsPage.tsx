@@ -85,6 +85,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get("id"));
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(() => Boolean(searchParams.get("id")));
   const [showContextPanel, setShowContextPanel] = useState<boolean>(true);
+  const [mobileContextOpen, setMobileContextOpen] = useState<boolean>(false);
 
   // Per-conversation drafts & send state (never loses user input on failure)
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -900,9 +901,10 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                         </button>
                         <UserAvatar name={peer.name} size="sm" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate text-sm font-black text-foreground">{peer.name}</span>
                             <Badge variant={peer.badgeVariant}>{peer.roleLabel}</Badge>
+                            <span className="sm:hidden">{statusPill(selectedTicket)}</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate">
                             <span className="truncate font-semibold text-foreground/80">{selectedTicket.subject}</span>
@@ -924,10 +926,10 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                             loading={lifecycleBusy}
                             onClick={() => void handleReopenConsultation()}
                             title="Reopen this consultation to continue messaging"
-                            className="h-8 text-xs"
+                            className="h-9 sm:h-8 px-2.5 text-xs"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Reopen</span>
+                            <span>Reopen</span>
                           </Button>
                         ) : (
                           <Button
@@ -939,12 +941,24 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                               setResolveOpen(true);
                             }}
                             title="End and mark this consultation as Resolved"
-                            className="h-8 text-xs border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
+                            className="h-9 sm:h-8 px-2.5 text-xs border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             <span className="hidden sm:inline">End / Resolve</span>
+                            <span className="sm:hidden">End</span>
                           </Button>
                         )}
+                        {/* Mobile & Tablet Case Snapshot Drawer Trigger (< xl) */}
+                        <button
+                          type="button"
+                          onClick={() => setMobileContextOpen(true)}
+                          aria-label="Open case details and quick actions"
+                          title="Case details & quick actions"
+                          className="flex xl:hidden h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+                        >
+                          <Info className="h-4 w-4" />
+                        </button>
+                        {/* Desktop Docked Context Panel Toggle (xl+) */}
                         <button
                           type="button"
                           onClick={() => setShowContextPanel((v) => !v)}
@@ -1278,6 +1292,97 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                 );
               })()}
             </aside>
+          )}
+
+          {/* ── PANEL 3 (MOBILE & TABLET SLIDE-OVER DRAWER < xl) ── */}
+          {selectedTicket && mobileContextOpen && (
+            <div role="dialog" aria-modal="true" aria-label="Case context details" className="fixed inset-0 z-50 xl:hidden">
+              <div
+                className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+                onClick={() => setMobileContextOpen(false)}
+                aria-hidden="true"
+              />
+              <aside className="fixed inset-y-0 right-0 flex w-80 max-w-[88vw] flex-col border-l border-border bg-card p-4 shadow-2xl overflow-y-auto space-y-4">
+                <div className="flex items-center justify-between border-b border-border pb-3">
+                  <span className="text-sm font-black text-foreground">Case Details</span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileContextOpen(false)}
+                    aria-label="Close case details"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {(() => {
+                  const peer = getCounterparty(selectedTicket);
+                  return (
+                    <>
+                      <div className="flex flex-col items-center text-center pb-3 border-b border-border">
+                        <UserAvatar name={peer.name} size="lg" />
+                        <h3 className="mt-2 text-sm font-black text-foreground">{peer.name}</h3>
+                        <p className="text-xs text-muted-foreground">{peer.subtitle}</p>
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                          <Badge variant={peer.badgeVariant}>{peer.roleLabel}</Badge>
+                          {statusPill(selectedTicket)}
+                        </div>
+                      </div>
+                      <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3 text-xs">
+                        {selectedTicket.aspirant_business_name && (
+                          <div className="flex items-start gap-2">
+                            <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                            <div>
+                              <div className="font-bold text-foreground">{selectedTicket.aspirant_business_name}</div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {[selectedTicket.aspirant_stage, selectedTicket.aspirant_sector].filter(Boolean).join(" · ") || "Enterprise"}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        {selectedTicket.aspirant_district && (
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                            <span>{selectedTicket.aspirant_district}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span>Opened {String(selectedTicket.created_at).slice(0, 10)}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Info className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span>ID: <strong className="font-mono text-foreground">{selectedTicket.id.slice(0, 8)}</strong></span>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Quick Actions</div>
+                        {workspace === "aspirant" ? (
+                          <>
+                            <Link to="/journey" onClick={() => setMobileContextOpen(false)} className="flex min-h-[40px] items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/60">
+                              <GitBranch className="h-3.5 w-3.5 text-primary" /> Open Venture Journey
+                            </Link>
+                            <Link to="/schemes" onClick={() => setMobileContextOpen(false)} className="flex min-h-[40px] items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/60">
+                              <Landmark className="h-3.5 w-3.5 text-emerald-500" /> View Released Schemes
+                            </Link>
+                            <Link to="/mentors" onClick={() => setMobileContextOpen(false)} className="flex min-h-[40px] items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/60">
+                              <Handshake className="h-3.5 w-3.5 text-amber-500" /> My Mentorship Team
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            to={workspace === "sme" ? `/sme/cases?id=${selectedTicket.aspirant_id}` : `/guide/aspirants?id=${selectedTicket.aspirant_id}`}
+                            onClick={() => setMobileContextOpen(false)}
+                            className="flex min-h-[40px] items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted/60"
+                          >
+                            <Building2 className="h-3.5 w-3.5 text-primary" /> Open Full Case Dossier
+                          </Link>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </aside>
+            </div>
           )}
         </div>
       )}
