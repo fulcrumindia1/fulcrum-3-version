@@ -474,7 +474,8 @@ export async function getDistressAndSufferingIndex(
     };
 
     // Signal 1: Quiet "Feeling Stuck" early warning from Case Hub sessions
-    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+    const rawPd = a.profile_data as Record<string, unknown> | undefined;
+    const hub = (rawPd?._case_workflows || rawPd?.case_workflow_hub) as
       | {
           actions?: Array<{ status?: string; due_date?: string | null }>;
           documents?: Array<{ review_status?: string }>;
@@ -1359,7 +1360,8 @@ export async function getQuantAnalyticsAndStandouts(
       ["Applied", "Under Review", "Approved"].includes(String(r.application_stage || ""))
     ).length;
 
-    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+    const rawPd = a.profile_data as Record<string, unknown> | undefined;
+    const hub = (rawPd?._case_workflows || rawPd?.case_workflow_hub) as
       | {
           actions?: Array<{ status?: string; due_date?: string | null }>;
           documents?: Array<{ review_status?: string }>;

@@ -405,6 +405,28 @@ function validateCaseDocumentPayload(fileBytes: ArrayBuffer, mimeType: string): 
   }
 }
 
+function resolveEffectiveCaseDocMime(filename: string, rawMime: string): string {
+  const mime = (rawMime || "").trim().toLowerCase();
+  if (ALLOWED_CASE_DOC_MIMES.has(mime)) return mime;
+  const ext = filename.toLowerCase().split(".").pop() || "";
+  const byExt: Record<string, string> = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    csv: "text/csv",
+    txt: "text/plain",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+  };
+  // Windows Excel often tags .csv as application/vnd.ms-excel or browsers send empty/octet-stream
+  if ((!mime || mime === "application/octet-stream" || mime === "application/vnd.ms-excel") && byExt[ext]) {
+    return byExt[ext];
+  }
+  return mime || "application/octet-stream";
+}
+
 export async function uploadCaseDocument(
   adminClient: SupabaseClient,
   actor: VerifiedActor,
@@ -418,7 +440,8 @@ export async function uploadCaseDocument(
   }
 ): Promise<CaseDocumentItem> {
   const access = await assertCanAccessAspirantCase(adminClient, actor, aspirantId);
-  validateCaseDocumentPayload(params.fileBytes, params.mimeType);
+  const effectiveMime = resolveEffectiveCaseDocMime(params.filename, params.mimeType);
+  validateCaseDocumentPayload(params.fileBytes, effectiveMime);
 
   await ensureCaseDocumentsBucket(adminClient);
 
@@ -427,7 +450,7 @@ export async function uploadCaseDocument(
 
   const { error: upErr } = await adminClient.storage
     .from(CASE_DOCUMENTS_BUCKET)
-    .upload(storagePath, params.fileBytes, { contentType: params.mimeType, upsert: false });
+    .upload(storagePath, params.fileBytes, { contentType: effectiveMime, upsert: false });
 
   if (upErr) {
     throw new AppError(500, "VAULT_UPLOAD_FAILED", `Private vault upload failed: ${upErr.message}`);
@@ -446,7 +469,7 @@ export async function uploadCaseDocument(
     category: params.category.trim() || "DPR",
     filename: safeName,
     storage_path: storagePath,
-    mime_type: params.mimeType,
+    mime_type: effectiveMime,
     size_bytes: params.fileBytes.byteLength,
     notes: params.notes?.trim() || "",
     review_status: uploaderRole === "aspirant" ? "UNDER_REVIEW" : "VERIFIED",

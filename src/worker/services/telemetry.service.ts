@@ -433,7 +433,8 @@ export async function getGrafanaTelemetry(
     feeling_stuck_warnings: 0,
   };
   for (const a of aspirants) {
-    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+    const rawPd = a.profile_data as Record<string, unknown> | undefined;
+    const hub = (rawPd?._case_workflows || rawPd?.case_workflow_hub) as
       | {
           actions?: Array<{ status?: string; due_date?: string | null }>;
           documents?: Array<{ review_status?: string }>;

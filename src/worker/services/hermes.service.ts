@@ -588,15 +588,18 @@ export async function getAspirantDossierForHermes(adminClient: SupabaseClient, a
   });
 
   // Sanitized Case Hub Execution Intelligence (Strictly excludes private mentor-only handover_notes & file URLs!)
-  const hub = rawPd.case_workflow_hub as
+  const hub = (rawPd._case_workflows || rawPd.case_workflow_hub) as
     | {
         actions?: Array<{ title?: string; owner_role?: string; priority?: string; status?: string; due_date?: string | null }>;
-        documents?: Array<{ title?: string; category?: string; review_status?: string; uploaded_at?: string }>;
+        documents?: Array<{ filename?: string; title?: string; category?: string; review_status?: string; uploaded_at?: string; created_at?: string }>;
         sessions?: Array<{
           title?: string;
           scheduled_for?: string;
           status?: string;
           aspirant_pulse?: string | null;
+          wrap_up_discussed?: string;
+          wrap_up_decisions?: string;
+          wrap_up_next_steps?: string;
           wrap_up?: { discussed?: string; decisions?: string; next_steps?: string } | null;
         }>;
         mentor_brief?: { sme_referral_domain?: string; sme_referral_status?: string };
@@ -613,23 +616,29 @@ export async function getAspirantDossierForHermes(adminClient: SupabaseClient, a
     is_overdue: a.status !== "VERIFIED" && Boolean(a.due_date && a.due_date < todayIsoDate),
   }));
   const documents = (hub?.documents || []).slice(0, 20).map((d) => ({
-    title: scrubPiiForExcerpt(d.title, 120),
+    title: scrubPiiForExcerpt(d.filename || d.title, 120),
     category: String(d.category || "OTHER"),
     review_status: String(d.review_status || "UNDER_REVIEW"),
   }));
-  const sessions = (hub?.sessions || []).slice(0, 15).map((s) => ({
-    title: scrubPiiForExcerpt(s.title, 120),
-    scheduled_for: s.scheduled_for || null,
-    status: String(s.status || "SCHEDULED"),
-    aspirant_pulse: s.aspirant_pulse || null,
-    wrap_up: s.wrap_up
-      ? {
-          discussed: scrubPiiForExcerpt(s.wrap_up.discussed, 220),
-          decisions: scrubPiiForExcerpt(s.wrap_up.decisions, 220),
-          next_steps: scrubPiiForExcerpt(s.wrap_up.next_steps, 220),
-        }
-      : null,
-  }));
+  const sessions = (hub?.sessions || []).slice(0, 15).map((s) => {
+    const discussed = s.wrap_up_discussed || s.wrap_up?.discussed;
+    const decisions = s.wrap_up_decisions || s.wrap_up?.decisions;
+    const nextSteps = s.wrap_up_next_steps || s.wrap_up?.next_steps;
+    return {
+      title: scrubPiiForExcerpt(s.title, 120),
+      scheduled_for: s.scheduled_for || null,
+      status: String(s.status || "SCHEDULED"),
+      aspirant_pulse: s.aspirant_pulse || null,
+      wrap_up:
+        discussed || decisions || nextSteps
+          ? {
+              discussed: scrubPiiForExcerpt(discussed, 220),
+              decisions: scrubPiiForExcerpt(decisions, 220),
+              next_steps: scrubPiiForExcerpt(nextSteps, 220),
+            }
+          : null,
+    };
+  });
 
   return {
     data_as_of: snap.dataAsOf,
@@ -1334,7 +1343,8 @@ export async function getSoloAdminActionSummary(adminClient: SupabaseClient) {
   let pendingSmeReferrals = 0;
   let feelingStuckPulses = 0;
   for (const a of snap.aspirants) {
-    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+    const rawPd = a.profile_data as Record<string, unknown> | undefined;
+    const hub = (rawPd?._case_workflows || rawPd?.case_workflow_hub) as
       | { mentor_brief?: { sme_referral_status?: string }; sessions?: Array<{ aspirant_pulse?: string | null }> }
       | undefined;
     if (hub?.mentor_brief?.sme_referral_status === "REQUESTED") pendingSmeReferrals++;
