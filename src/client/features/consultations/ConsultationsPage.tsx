@@ -558,7 +558,9 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
     <div
       className={cn(
         "flex flex-col rounded-2xl border border-border bg-card shadow-sm overflow-hidden",
-        isEmbedded ? "h-[580px] sm:h-[640px]" : "h-[calc(100dvh-9rem)] min-h-[440px] lg:h-[calc(100dvh-5.75rem)]"
+        isEmbedded
+          ? "h-[560px] sm:h-[640px]"
+          : "h-[calc(100dvh-9.25rem-env(safe-area-inset-bottom,0px))] min-h-[420px] lg:h-[calc(100dvh-5.75rem)]"
       )}
     >
       {/* ── Top Mode Strip (Consultations Messenger vs Team Case Space) ── */}
@@ -733,7 +735,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                 )}
               </div>
 
-              <div className="flex gap-1 overflow-x-auto no-scrollbar">
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {(
                   [
                     { id: "ALL", label: "All" },
@@ -747,7 +749,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                     type="button"
                     onClick={() => setInboxFilter(pill.id)}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer",
+                      "min-h-[34px] rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer",
                       inboxFilter === pill.id
                         ? "bg-primary text-primary-foreground"
                         : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -796,7 +798,8 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                   const isSelected = selectedTicket?.id === t.id;
                   const needsReply = isAwaitingMyResponse(t, workspace);
                   const peer = getCounterparty(t);
-                  const { preview } = getLatestPreview(t);
+                  const { preview: rawPreview } = getLatestPreview(t);
+                  const preview = String(rawPreview || "").replace(/^\[[^\]]+\]\s*/, "");
 
                   return (
                     <button

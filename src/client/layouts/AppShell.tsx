@@ -279,8 +279,20 @@ export function AppShell() {
     ];
   }, [activeWorkspace]);
 
-  const mobileBottomNav = navItems.slice(0, 5);
-  const currentTitle = navItems.find((i) => location.pathname === i.to)?.label || "Fulcrum-India";
+  const mobileBottomNav = useMemo<NavItem[]>(() => {
+    if (activeWorkspace === "admin") {
+      // Pin the 5 daily solo-admin essentials (Overview, Aspirants, Assign, Hermes AI, Telemetry)
+      const priorityRoutes = ["/admin", "/admin/aspirants", "/admin/assignments", "/admin/hermes", "/admin/analytics"];
+      return priorityRoutes
+        .map((r) => navItems.find((i) => i.to === r))
+        .filter((i): i is NavItem => Boolean(i));
+    }
+    return navItems.slice(0, 5);
+  }, [activeWorkspace, navItems]);
+
+  const activeNavItem = navItems.find((i) => location.pathname === i.to);
+  const currentTitle = activeNavItem?.label || "Fulcrum-India";
+  const currentMobileTitle = activeNavItem?.shortLabel || currentTitle;
   const isMessengerPage =
     location.pathname === "/consultations" ||
     location.pathname === "/guide/consultations" ||
@@ -477,14 +489,14 @@ export function AppShell() {
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         )}
       >
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-xl sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/95 px-3 backdrop-blur-xl sm:gap-3 sm:px-6">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {/* Mobile drawer trigger */}
             <button
               ref={mobileTriggerRef}
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted lg:hidden cursor-pointer"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted lg:hidden cursor-pointer"
               aria-label="Open navigation menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -503,7 +515,10 @@ export function AppShell() {
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="truncate text-base font-black tracking-tight text-foreground sm:text-lg">
+              <h1 className="truncate text-[15px] font-black tracking-tight text-foreground sm:hidden">
+                {currentMobileTitle}
+              </h1>
+              <h1 className="hidden sm:block truncate text-lg font-black tracking-tight text-foreground">
                 {currentTitle}
               </h1>
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
@@ -513,7 +528,7 @@ export function AppShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <form onSubmit={handleGlobalSearch} className="relative hidden md:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -546,7 +561,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
+              className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
               aria-label="Toggle light/dark theme"
               title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             >
@@ -559,7 +574,7 @@ export function AppShell() {
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
                 className={cn(
-                  "relative flex h-9 w-9 items-center justify-center rounded-full border transition-colors cursor-pointer",
+                  "relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-colors cursor-pointer",
                   notifOpen
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
@@ -661,7 +676,7 @@ export function AppShell() {
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 className={cn(
-                  "flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-2.5 transition-colors cursor-pointer",
+                  "flex h-10 w-10 sm:h-auto sm:w-auto items-center justify-center sm:gap-2 rounded-full border bg-card p-0.5 sm:py-1 sm:pl-1 sm:pr-2.5 transition-colors cursor-pointer",
                   accountMenuOpen
                     ? "border-primary bg-primary/5"
                     : "border-border hover:border-primary/40 hover:bg-muted/40"

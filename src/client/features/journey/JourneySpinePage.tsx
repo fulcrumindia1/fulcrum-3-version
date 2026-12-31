@@ -241,35 +241,36 @@ export function JourneySpineView({ aspirantId, actorRole, canDownloadDossier = f
         </CardContent>
       </Card>
 
-      {/* Swiggy-style Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      {/* Swiggy-style Filter Pills (touch-friendly + zero awkward cut-off on phones) */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5 sm:flex-nowrap sm:overflow-x-auto sm:no-scrollbar">
           {[
             { id: "ALL", label: "All Events" },
             { id: "aspirant", label: "Founder Milestones" },
-            { id: "guide", label: "Guide Contributions" },
+            { id: "guide", label: "Guide Notes" },
             { id: "sme", label: "SME Advisory" },
-            { id: "admin", label: "Institutional Directives" },
+            { id: "admin", label: "Directorate" },
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setRoleFilter(tab.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 roleFilter === tab.id
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-card text-muted-foreground border border-border hover:bg-muted hover:text-foreground"
               }`}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+        <label className="inline-flex min-h-[36px] items-center gap-2 text-xs font-semibold text-muted-foreground cursor-pointer">
           <input
             type="checkbox"
             checked={roadmapOnly}
             onChange={(e) => setRoadmapOnly(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+            className="h-4 w-4 rounded border-border text-primary"
           />
           Roadmap Included Only
         </label>
@@ -304,9 +305,9 @@ export function JourneySpineView({ aspirantId, actorRole, canDownloadDossier = f
               <Card key={ev.id} className={ev.included_in_roadmap ? "" : "opacity-75 border-dashed"}>
                 <span className={`absolute -left-0.5 mt-5 h-3.5 w-3.5 rounded-full border-2 border-white shadow-sm ${dotColor}`} style={{ left: "4px" }} />
                 <CardContent className="p-4 sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge
                           variant={
                             ev.actor_role === "aspirant"
@@ -318,18 +319,25 @@ export function JourneySpineView({ aspirantId, actorRole, canDownloadDossier = f
                                   : "default"
                           }
                         >
-                          {ev.actor_role_label}
+                          {ev.actor_role_label ||
+                            (ev.actor_role === "guide"
+                              ? "Dedicated Guide"
+                              : ev.actor_role === "sme"
+                                ? "Domain SME"
+                                : ev.actor_role === "admin"
+                                  ? "Directorate"
+                                  : "Entrepreneur")}
                         </Badge>
-                        <span className="text-xs font-semibold text-slate-600">{ev.actor_name}</span>
-                        <span className="text-[11px] text-slate-400">
+                        {ev.actor_name && <span className="text-xs font-semibold text-muted-foreground">{ev.actor_name}</span>}
+                        <span className="text-[11px] text-muted-foreground">
                           · {String(ev.event_date || ev.created_at).slice(0, 10)}
                         </span>
                         {!ev.included_in_roadmap && <Badge variant="default">Excluded from Roadmap</Badge>}
                       </div>
-                      <h4 className="mt-1.5 text-sm font-bold text-slate-900">{ev.title}</h4>
+                      <h4 className="mt-1.5 text-sm font-bold leading-snug text-foreground">{ev.title}</h4>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-0.5">
                       {actorRole === "aspirant" && (
                         <Button
                           size="sm"

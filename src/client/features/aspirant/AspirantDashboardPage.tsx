@@ -132,7 +132,7 @@ export function AspirantDashboardPage() {
     <div className="space-y-6">
       {/* ── Venture Identity Hero Card ── */}
       <Card className="overflow-hidden">
-        <div className="relative bg-[#0B0F19] px-6 py-6 text-white sm:px-8 overflow-hidden">
+        <div className="relative bg-[#0B0F19] px-4 py-5 text-white sm:px-8 sm:py-6 overflow-hidden">
           <div
             className="pointer-events-none absolute inset-0 opacity-60"
             style={{
@@ -140,32 +140,34 @@ export function AspirantDashboardPage() {
                 "radial-gradient(ellipse 65% 80% at 15% 0%, rgba(99,102,241,0.28), transparent), radial-gradient(ellipse 50% 70% at 90% 100%, rgba(139,92,246,0.2), transparent)",
             }}
           />
-          <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4 min-w-0">
-              <UserAvatar name={user?.full_name} src={photoData?.signedUrl} size="xl" />
-              <div className="min-w-0">
+          <div className="relative z-10 flex flex-col gap-4 sm:gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+              <UserAvatar name={user?.full_name} src={photoData?.signedUrl} size="lg" className="shrink-0 sm:h-20 sm:w-20" />
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-indigo-300">
                   {getGreeting()}, {user?.full_name}
                 </p>
-                <h2 className="mt-0.5 truncate text-xl font-black tracking-tight sm:text-2xl">
+                <h2 className="mt-0.5 line-clamp-2 break-words text-lg font-black leading-snug tracking-tight sm:text-2xl">
                   {biz?.business_name || `${user?.full_name}'s Enterprise`}
                 </h2>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-bold text-indigo-200 ring-1 ring-indigo-400/30">
                     {biz?.stage || "Ideation / R&D"}
                   </span>
-                  <span className="flex items-center gap-1 text-xs text-slate-300">
-                    <MapPin className="h-3.5 w-3.5 text-indigo-300" /> {user?.district || "Tamil Nadu"}, {user?.state || "Tamil Nadu"}
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-300">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-indigo-300" /> {user?.district || "Tamil Nadu"}, {user?.state || "Tamil Nadu"}
                   </span>
                   {biz?.sector && (
-                    <span className="text-xs text-slate-300">· {biz.sector}</span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
+                      {biz.sector}
+                    </span>
                   )}
                 </div>
               </div>
             </div>
 
             {/* Profile Readiness Meter */}
-            <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm sm:min-w-[240px] border border-white/10">
+            <div className="rounded-2xl bg-white/10 p-3.5 sm:p-4 backdrop-blur-sm sm:min-w-[240px] border border-white/10">
               <div className="flex items-center justify-between gap-3 text-xs font-semibold">
                 <span className="text-slate-200">Profile Readiness</span>
                 <span className="font-black text-emerald-300">{completionPct}%</span>
@@ -182,7 +184,7 @@ export function AspirantDashboardPage() {
                 </span>
                 <Link
                   to="/profile"
-                  className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-indigo-200 hover:bg-white/20 hover:text-white transition-colors"
+                  className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-indigo-100 hover:bg-white/25 hover:text-white transition-colors"
                 >
                   Edit →
                 </Link>

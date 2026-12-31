@@ -258,11 +258,11 @@ export function AdminAnalyticsPage() {
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`min-h-[30px] rounded-lg px-3 py-1 font-mono text-[11px] font-bold uppercase transition-colors cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[32px] rounded-lg px-3 py-1 font-mono text-[11px] font-bold uppercase transition-colors cursor-pointer ${
                   range === r ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {r === "all" ? "All Time" : r.toUpperCase()}
+                {r === "all" ? "All" : r.toUpperCase()}
               </button>
             ))}
           </div>
@@ -270,7 +270,7 @@ export function AdminAnalyticsPage() {
           <button
             type="button"
             onClick={() => setAutoRefresh((v) => !v)}
-            className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
               autoRefresh
                 ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 : "border-border bg-background text-muted-foreground hover:text-foreground"
@@ -280,25 +280,25 @@ export function AdminAnalyticsPage() {
             {autoRefresh ? "Auto 30s" : "Auto-refresh"}
           </button>
 
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+          <Button size="sm" variant="outline" className="min-h-[36px] sm:min-h-0" onClick={() => void refetch()}>
             Refresh
           </Button>
-          <Button size="sm" variant="outline" onClick={handleExportSnapshot}>
+          <Button size="sm" variant="outline" className="min-h-[36px] sm:min-h-0" onClick={handleExportSnapshot}>
             <Download className="h-3.5 w-3.5" /> Export
           </Button>
-          <Button size="sm" variant="outline" onClick={() => window.print()}>
+          <Button size="sm" variant="outline" className="min-h-[36px] sm:min-h-0" onClick={() => window.print()}>
             <Printer className="h-3.5 w-3.5" /> Print
           </Button>
         </div>
       </div>
 
       {/* ── Row 1: 6 Clickable Drill-Down Grafana Threshold Gauges ── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Link to="/admin/hermes?tab=matching" className="block rounded-2xl transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary/40" title="Click to assign Guides in Area 14 Matchmaker">
           <SemiGaugeCard
             label="Guide Coverage"
             value={data.gauges.guide_coverage_pct}
-            sublabel={`${data.headline.active_guides} active Guides · Act →`}
+            sublabel={`${data.headline.active_guides} Guides · Act →`}
             goodThreshold={85}
             warnThreshold={65}
           />
@@ -307,7 +307,7 @@ export function AdminAnalyticsPage() {
           <SemiGaugeCard
             label="SME Coverage"
             value={data.gauges.sme_coverage_pct}
-            sublabel={`${data.headline.active_smes} active SMEs · Manage →`}
+            sublabel={`${data.headline.active_smes} SMEs · Manage →`}
             goodThreshold={60}
             warnThreshold={30}
           />
@@ -316,7 +316,7 @@ export function AdminAnalyticsPage() {
           <SemiGaugeCard
             label="Avg Readiness"
             value={data.gauges.avg_profile_readiness_pct}
-            sublabel={`${data.headline.active_aspirants} active ventures · Triage →`}
+            sublabel={`${data.headline.active_aspirants} ventures · Triage →`}
             goodThreshold={70}
             warnThreshold={50}
           />
@@ -325,7 +325,7 @@ export function AdminAnalyticsPage() {
           <SemiGaugeCard
             label="Chat Resolution"
             value={data.gauges.consultation_resolution_pct}
-            sublabel={`${data.headline.open_consultations} open / ${data.headline.total_consultations} · Intervene →`}
+            sublabel={`${data.headline.open_consultations}/${data.headline.total_consultations} open · Act →`}
             goodThreshold={75}
             warnThreshold={45}
           />
@@ -334,7 +334,7 @@ export function AdminAnalyticsPage() {
           <SemiGaugeCard
             label="NDA Compliance"
             value={data.gauges.nda_compliance_pct}
-            sublabel={`${data.it_telemetry.governance_health.pending_nda_grants} pending NDA · Legal →`}
+            sublabel={`${data.it_telemetry.governance_health.pending_nda_grants} pending · Legal →`}
             goodThreshold={90}
             warnThreshold={75}
           />
@@ -343,7 +343,7 @@ export function AdminAnalyticsPage() {
           <SemiGaugeCard
             label="Scheme Adoption"
             value={data.gauges.scheme_adoption_pct}
-            sublabel={`${data.headline.released_schemes} releases · Bottlenecks →`}
+            sublabel={`${data.headline.released_schemes} released · Gaps →`}
             goodThreshold={60}
             warnThreshold={25}
           />

@@ -78,9 +78,9 @@ export function SemiGaugeCard({
         : { stroke: "#F43F5E", text: "text-rose-600 dark:text-rose-400", dot: "bg-rose-500" };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-3.5 shadow-sm flex flex-col items-center text-center hover:border-primary/40 transition-colors">
+    <div className="rounded-2xl border border-border bg-card p-3 sm:p-3.5 shadow-sm flex flex-col items-center text-center hover:border-primary/40 transition-colors h-full">
       <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-        <span className={cn("h-1.5 w-1.5 rounded-full", color.dot)} />
+        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", color.dot)} />
         <span>{label}</span>
       </div>
       <div className="relative mt-1 w-28 h-[66px]">
@@ -108,7 +108,7 @@ export function SemiGaugeCard({
           {clamped}%
         </div>
       </div>
-      <div className="mt-1.5 text-[11px] font-medium text-muted-foreground truncate max-w-full">{sublabel}</div>
+      <div className="mt-1.5 text-[11px] font-medium leading-snug text-muted-foreground line-clamp-2 max-w-full">{sublabel}</div>
       {showTarget && (
         <div className="mt-0.5 text-[10px] font-mono text-muted-foreground/75">
           Target ≥{goodThreshold}%

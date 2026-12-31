@@ -689,8 +689,8 @@ function GuideSmeSection() {
         </motion.div>
 
         <motion.div
-          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 24 }}
-          animate={inView ? { opacity: 1, x: 0 } : {}}
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
+          animate={inView ? { opacity: 1, y: 0 } : {}}
           transition={{ duration: 0.5, delay: 0.1 }}
         >
           <TiltCard className="relative bg-card border border-border rounded-2xl p-5 sm:p-6 h-full">
@@ -847,8 +847,8 @@ function SchemeSection() {
       </motion.div>
 
       <motion.div
-        initial={{ opacity: 0, x: 24 }}
-        animate={inView ? { opacity: 1, x: 0 } : {}}
+        initial={{ opacity: 0, y: 18 }}
+        animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.5, delay: 0.1 }}
         className="space-y-4"
       >
@@ -911,8 +911,8 @@ function ConsultationSection({ primaryPath, primaryLabel }: { primaryPath: strin
   return (
     <div ref={ref} className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-center">
       <motion.div
-        initial={{ opacity: 0, x: -24 }}
-        animate={inView ? { opacity: 1, x: 0 } : {}}
+        initial={{ opacity: 0, y: 18 }}
+        animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.5 }}
       >
         <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight mb-3">
@@ -934,8 +934,8 @@ function ConsultationSection({ primaryPath, primaryLabel }: { primaryPath: strin
       </motion.div>
 
       <motion.div
-        initial={{ opacity: 0, x: 24 }}
-        animate={inView ? { opacity: 1, x: 0 } : {}}
+        initial={{ opacity: 0, y: 18 }}
+        animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.5, delay: 0.1 }}
       >
         <div className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-3">
@@ -946,8 +946,8 @@ function ConsultationSection({ primaryPath, primaryLabel }: { primaryPath: strin
             {CONSULT_AREAS.map((area, i) => (
               <motion.div
                 key={area.label}
-                initial={{ opacity: 0, x: 12 }}
-                animate={inView ? { opacity: 1, x: 0 } : {}}
+                initial={{ opacity: 0, y: 8 }}
+                animate={inView ? { opacity: 1, y: 0 } : {}}
                 transition={{ delay: i * 0.08 + 0.1 }}
                 className="flex items-center gap-3 p-2.5 sm:p-3 rounded-xl border border-border/70 hover:border-primary/30 hover:bg-primary/[0.02] transition-colors"
               >
@@ -1186,10 +1186,10 @@ function NavigationBar() {
         <a
           href="#top"
           onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-2 text-base sm:text-xl font-black cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none rounded-md"
+          className="flex min-w-0 shrink items-center gap-2 text-[15px] sm:text-xl font-black cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none rounded-md"
         >
-          <img src="/brand-symbol.svg" alt="Fulcrum-India Logo" className="w-7 h-7 rounded-md shadow-xs" width="28" height="28" />
-          <span className="whitespace-nowrap">
+          <img src="/brand-symbol.svg" alt="Fulcrum-India Logo" className="w-7 h-7 shrink-0 rounded-md shadow-xs" width="28" height="28" />
+          <span className="whitespace-nowrap truncate">
             Fulcrum<span className="text-primary">-India</span>
           </span>
         </a>
@@ -1219,11 +1219,11 @@ function NavigationBar() {
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-9 h-9 flex items-center justify-center rounded-lg border border-border bg-card hover:bg-primary/10 hover:border-primary/40 transition-colors text-muted-foreground hover:text-primary cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+            className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl sm:rounded-lg border border-border bg-card hover:bg-primary/10 hover:border-primary/40 transition-colors text-muted-foreground hover:text-primary cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             aria-label="Toggle light/dark theme"
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -1249,7 +1249,7 @@ function NavigationBar() {
               </Button>
             </Link>
           )}
-          <Link to={primaryPath} title={signedInName ? `Continue as ${signedInName}` : undefined}>
+          <Link to={primaryPath} title={signedInName ? `Continue as ${signedInName}` : undefined} className="hidden sm:inline-flex">
             <Button className="font-bold bg-primary hover:bg-primary/90 text-white shadow-md shadow-primary/20 text-xs sm:text-sm h-9 px-3 sm:px-4 focus-visible:ring-2 focus-visible:ring-primary">
               {primaryLabel}
               <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
@@ -1258,7 +1258,7 @@ function NavigationBar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg border border-border bg-card hover:bg-primary/10 hover:border-primary/40 transition-colors text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+            className="lg:hidden w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-card hover:bg-primary/10 hover:border-primary/40 transition-colors text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
           >
@@ -1389,7 +1389,7 @@ export function LandingPage() {
 
       <NavigationBar />
 
-      <main id="main-content">
+      <main id="main-content" className="overflow-x-clip">
         {/* ══ HERO ══ */}
         <motion.section
           ref={heroRef}
