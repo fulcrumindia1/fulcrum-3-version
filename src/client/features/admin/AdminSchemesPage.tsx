@@ -280,8 +280,8 @@ export function AdminSchemesPage() {
       {/* Search + Category Pills + Add CTA */}
       <Card>
         <CardContent className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[220px] max-w-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="relative w-full sm:flex-1 sm:min-w-[220px] max-w-lg">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
@@ -290,7 +290,7 @@ export function AdminSchemesPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground cursor-pointer">
                 <input
                   type="checkbox"
@@ -300,7 +300,7 @@ export function AdminSchemesPage() {
                 />
                 Include Archived
               </label>
-              <Button onClick={() => openEditor()}>
+              <Button size="sm" onClick={() => openEditor()}>
                 <Plus className="h-4 w-4" /> Add New Scheme
               </Button>
             </div>
@@ -364,15 +364,15 @@ export function AdminSchemesPage() {
                   isExpanded ? "border-primary/50 shadow-md" : "hover:border-primary/30"
                 }`}
               >
-                <CardContent className="p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                <CardContent className="p-4 sm:p-5 space-y-3 overflow-hidden">
+                  <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : s.id)}
                       className="min-w-0 flex-1 text-left group cursor-pointer"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-black text-foreground group-hover:text-primary transition-colors">
+                        <span className="text-sm font-black text-foreground group-hover:text-primary transition-colors break-words">
                           {s.name}
                         </span>
                         <Badge variant={s.is_active === false ? "danger" : "success"}>

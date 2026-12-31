@@ -275,26 +275,26 @@ export function ProfilePage() {
       {/* ── Private Photograph Management Banner ── */}
       {!session?.is_sole_admin && (
         <Card>
-          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
+          <CardContent className="flex flex-col gap-4 p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
               <UserAvatar name={user?.full_name} src={photoRes?.signedUrl} size="xl" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-foreground">
                     {isMentorWs ? "Private Professional Headshot" : "Entrepreneur Profile Photograph"}
                   </h3>
                   <Badge variant="brand">
                     <Shield className="h-3 w-3" /> Private Signed URL
                   </Badge>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                   {isMentorWs
                     ? "Visible exclusively to you and Platform Administration. Strictly isolated from Aspirants and peer mentors."
                     : "Visible only to you, your assigned NDA-certified mentors, and Platform Administration. Automatically cropped & compressed to ≤150 KB WebP."}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <input
                 ref={fileInputRef}
                 type="file"

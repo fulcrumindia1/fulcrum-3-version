@@ -558,7 +558,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
     <div
       className={cn(
         "flex flex-col rounded-2xl border border-border bg-card shadow-sm overflow-hidden",
-        isEmbedded ? "h-[640px]" : "h-[calc(100dvh-8.25rem)] min-h-[540px] lg:h-[calc(100dvh-5.75rem)]"
+        isEmbedded ? "h-[580px] sm:h-[640px]" : "h-[calc(100dvh-9rem)] min-h-[440px] lg:h-[calc(100dvh-5.75rem)]"
       )}
     >
       {/* ── Top Mode Strip (Consultations Messenger vs Team Case Space) ── */}
@@ -632,12 +632,12 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                   <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Switch Mentor Contact
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5">
                     <button
                       type="button"
                       onClick={() => setMentorFilter("ALL")}
                       className={cn(
-                        "rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer",
+                        "shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer",
                         mentorFilter === "ALL"
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
@@ -664,7 +664,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                             }}
                             title={`${c.roleLabel} — ${c.expertise}`}
                             className={cn(
-                              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer max-w-full",
+                              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer",
                               active
                                 ? c.role === "sme"
                                   ? "border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300"
@@ -1137,7 +1137,7 @@ export function ConsultationsView({ workspace, scopedAspirantId }: Consultations
                           onKeyDown={handleComposerKeyDown}
                           placeholder="Write a message..."
                           aria-label="Message composer"
-                          className="max-h-32 min-h-[42px] flex-1 resize-none rounded-2xl border border-input bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/20"
+                          className="max-h-32 min-h-[42px] flex-1 resize-none rounded-2xl border border-input bg-background px-3.5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
                         <VoiceDictateButton
                           onTranscript={(t) => setCurrentDraft(currentDraft ? `${currentDraft} ${t}` : t)}

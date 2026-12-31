@@ -678,7 +678,7 @@ export function AppShell() {
                 <div
                   role="menu"
                   aria-label="Account actions"
-                  className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
+                  className="absolute right-0 top-11 z-50 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
                 >
                   <div className="border-b border-border bg-muted/30 px-4 py-3">
                     <div className="text-xs font-black text-foreground">{session?.user.full_name}</div>
@@ -751,10 +751,10 @@ export function AppShell() {
 
         <main
           className={cn(
-            "mx-auto w-full flex-1",
+            "mx-auto w-full min-w-0 flex-1",
             isMessengerPage
-              ? "max-w-[1600px] px-2 py-2 pb-20 sm:px-4 sm:py-3 lg:pb-4"
-              : "max-w-7xl px-4 py-5 pb-24 sm:px-6 lg:pb-8"
+              ? "max-w-[1600px] px-2 py-2 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:py-3 lg:pb-4"
+              : "max-w-7xl px-3 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-5 lg:pb-8"
           )}
         >
           <Outlet />
@@ -819,26 +819,73 @@ export function AppShell() {
                 </div>
               </div>
             )}
-            <nav className="flex-1 min-h-0 space-y-1 overflow-y-auto p-3">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={closeMobileDrawer}
-                  end={item.to === "/admin" || item.to === "/guide" || item.to === "/sme" || item.to === "/dashboard"}
-                  className={({ isActive }) =>
-                    cn(
-                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold",
-                      isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    )
+            {/* Mobile Quick Search inside Drawer */}
+            <form
+              onSubmit={(e) => {
+                handleGlobalSearch(e);
+                closeMobileDrawer();
+              }}
+              className="shrink-0 border-b border-border p-3"
+            >
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={globalQuery}
+                  onChange={(e) => setGlobalQuery(e.target.value)}
+                  placeholder={
+                    activeWorkspace === "admin"
+                      ? "Search entrepreneurs..."
+                      : activeWorkspace === "guide"
+                        ? "Search caseload..."
+                        : activeWorkspace === "sme"
+                          ? "Search cases..."
+                          : "Search messages..."
                   }
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </NavLink>
-              ))}
+                  className="h-10 w-full rounded-xl border border-border bg-background pl-9 pr-8 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                />
+                {globalQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setGlobalQuery("")}
+                    aria-label="Clear mobile search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <nav className="flex-1 min-h-0 space-y-1 overflow-y-auto p-3">
+              {navItems.map((item, idx) => {
+                const prevSection = idx > 0 ? navItems[idx - 1].section : undefined;
+                const showSectionHeader = Boolean(item.section && item.section !== prevSection);
+                return (
+                  <React.Fragment key={item.to}>
+                    {showSectionHeader && (
+                      <div className={cn("px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80", idx > 0 && "pt-3")}>
+                        {item.section}
+                      </div>
+                    )}
+                    <NavLink
+                      to={item.to}
+                      onClick={closeMobileDrawer}
+                      end={item.to === "/admin" || item.to === "/guide" || item.to === "/sme" || item.to === "/dashboard"}
+                      className={({ isActive }) =>
+                        cn(
+                          "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold",
+                          isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        )
+                      }
+                    >
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </NavLink>
+                  </React.Fragment>
+                );
+              })}
             </nav>
-            <div className="shrink-0 border-t border-border p-3">
+            <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
               <Button variant="outline" className="w-full" onClick={() => void logout()}>
                 <LogOut className="h-4 w-4" /> Sign Out
               </Button>
@@ -847,10 +894,10 @@ export function AppShell() {
         </div>
       )}
 
-      {/* ── Mobile First Bottom Navigation Bar ── */}
+      {/* ── Mobile First Bottom Navigation Bar (Equal-width 44px touch targets + iOS safe-area) ── */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-card/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-flow-col auto-cols-fr border-t border-border bg-card/95 px-1 pt-1 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] backdrop-blur-md lg:hidden"
       >
         {mobileBottomNav.map((item) => (
           <NavLink
@@ -859,13 +906,13 @@ export function AppShell() {
             end={item.to === "/admin" || item.to === "/guide" || item.to === "/sme" || item.to === "/dashboard"}
             className={({ isActive }) =>
               cn(
-                "flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-semibold transition-colors",
-                isActive ? "text-primary" : "text-muted-foreground"
+                "flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition-colors",
+                isActive ? "text-primary bg-primary/[0.06]" : "text-muted-foreground"
               )
             }
           >
             {item.icon}
-            <span>{item.shortLabel || item.label}</span>
+            <span className="max-w-full truncate">{item.shortLabel || item.label}</span>
           </NavLink>
         ))}
       </nav>
