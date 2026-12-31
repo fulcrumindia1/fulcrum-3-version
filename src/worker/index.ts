@@ -1,0 +1,104 @@
+// =============================================================================
+// FULCRUM-INDIA 3.0 — Cloudflare Worker + Hono Serverless Entrypoint
+// Serves versioned REST API (/api/v1/*) + React SPA via Workers Static Assets
+// =============================================================================
+
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
+import type { AppVariables, WorkerEnv } from "./lib/env";
+import { handleWorkerError, ok } from "./lib/errors";
+import { authRoutes } from "./routes/auth.routes";
+import { consultationRoutes } from "./routes/consultations.routes";
+import { governanceRoutes } from "./routes/governance.routes";
+import { hermesAdminRoutes, hermesMcpRoutes } from "./routes/hermes.routes";
+import { journeyRoutes } from "./routes/journey.routes";
+import { profileRoutes } from "./routes/profiles.routes";
+import { relationshipRoutes, roleRoutes } from "./routes/relationships.routes";
+import { schemeRoutes } from "./routes/schemes.routes";
+import { workflowRoutes } from "./routes/workflows.routes";
+import { handleScheduledTrigger } from "./workflows/queue-consumer";
+
+const app = new Hono<{ Bindings: WorkerEnv; Variables: AppVariables }>();
+
+// ── Global Security & Tracing Middleware ──
+app.use("/api/*", async (c, next) => {
+  c.set("requestId", c.req.header("CF-Ray") || crypto.randomUUID());
+  await next();
+});
+
+app.use(
+  "/api/*",
+  secureHeaders({
+    xFrameOptions: "DENY",
+    xContentTypeOptions: "nosniff",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    strictTransportSecurity: "max-age=31536000; includeSubDomains",
+  })
+);
+
+app.use(
+  "/api/*",
+  cors({
+    origin: (origin, c) => {
+      const allowed = (c.env?.APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "");
+      if (!origin) return allowed;
+      if (origin === allowed) return origin;
+      // Only allow arbitrary localhost ports during local development — NEVER in staging/production!
+      const isDev = !c.env?.APP_ENV || c.env.APP_ENV === "development";
+      if (isDev && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"))) {
+        return origin;
+      }
+      return allowed;
+    },
+    credentials: true,
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  })
+);
+
+app.onError(handleWorkerError);
+
+// ── Health Endpoint (Minimal surface — no unauthenticated route discovery map) ──
+app.get("/api/v1/health", (c) =>
+  ok(c, {
+    service: "fulcrum-india-3-worker",
+    version: "3.0.0",
+    env: c.env?.APP_ENV || "development",
+    timestamp: new Date().toISOString(),
+  })
+);
+
+// ── Mount Versioned REST API Routes ──
+app.route("/api/v1/auth", authRoutes);
+app.route("/api/v1/profiles", profileRoutes);
+app.route("/api/v1/relationships", relationshipRoutes);
+app.route("/api/v1/roles", roleRoutes);
+app.route("/api/v1/journeys", journeyRoutes);
+app.route("/api/v1/schemes", schemeRoutes);
+app.route("/api/v1/consultations", consultationRoutes);
+app.route("/api/v1/workflows", workflowRoutes);
+app.route("/api/v1/mcp/hermes", hermesMcpRoutes);
+app.route("/api/v1/hermes", hermesAdminRoutes);
+app.route("/api/v1", governanceRoutes);
+
+app.all("/api/*", (c) =>
+  c.json({ ok: false, error: { code: "NOT_FOUND", message: `API route not found: ${c.req.method} ${c.req.path}` } }, 404)
+);
+
+// ── Static Assets SPA Fallback (for production Cloudflare Workers deployment) ──
+app.all("*", async (c) => {
+  if (c.env.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.text("FULCRUM-INDIA 3.0 API Worker is running. Serve the React frontend via Vite dev server or Workers Static Assets.", 200);
+});
+
+export { app };
+
+export default {
+  fetch: app.fetch,
+  scheduled: async (controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) => {
+    ctx.waitUntil(handleScheduledTrigger(controller, env));
+  },
+};
