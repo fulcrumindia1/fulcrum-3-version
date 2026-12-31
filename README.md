@@ -1,24 +1,48 @@
-# FULCRUM-INDIA 3.0 — Serverless Institutional Entrepreneurship, Mentorship & AI Command Platform
+# FULCRUM-INDIA 3.0 — Complete Engineering, Architecture, Cybersecurity, DevOps, Hermes AI & FinOps Replication Handbook
 
-**FULCRUM-INDIA 3.0** is a production-grade serverless entrepreneurship development, white-glove mentorship, deterministic government-scheme intelligence, and institutional governance platform running on **Cloudflare Workers + React 19 + Supabase PostgreSQL/Auth/Storage**, paired with a **21-Tool Hermes AI MCP Gateway**.
+**FULCRUM-INDIA 3.0** is a production-grade, serverless institutional entrepreneurship development, bespoke 1-on-1 mentorship, deterministic government-scheme intelligence, and AI-assisted Directorate command platform built on **Cloudflare Workers + React 19 + Supabase (PostgreSQL / Auth / Private Storage)** and connected via a **21-Tool Model Context Protocol (MCP) Gateway** to a **NousResearch Hermes AI Agent**.
+
+This document is the **complete single-source replication handbook** covering everything built, hardened, simulated, and verified — from `wrangler.jsonc` secret persistence and full-stack architecture to cybersecurity controls, Grafana-grade telemetry, Hermes AI integration, 60-user chaos engineering results, and end-to-end FinOps scaling from **1,000 users up to 1 Crore (10,000,000) users**.
 
 - **Live Production URL:** `https://fulcrum-3-version.fulcrumindia1.workers.dev`
-- **Repository:** `https://github.com/fulcrumindia1/fulcrum-3-version`
+- **GitHub Repository:** `https://github.com/fulcrumindia1/fulcrum-3-version`
+- **Companion Guides:**
+  - [Hermes Personal Secure PC Setup Guide (ELI5)](HERMES_CONNECT_ELI5_GUIDE.md)
+  - [Hermes Master Prompt Playbook (154+ Prompts & 1,080+ Matrix)](HERMES_PROMPT_PLAYBOOK.md)
+  - [Deep Architecture & Operations Docs (`docs/`)](docs/ARCHITECTURE.md)
 
 ---
 
-## 1. End-to-End Platform Architecture (Cloudflare Workers + Supabase + Hermes AI)
+## Table of Contents
+
+1. [End-to-End Platform Architecture](#1-end-to-end-platform-architecture)
+2. [Repository Layout & Software Blueprint](#2-repository-layout--software-blueprint)
+3. [Wrangler, Secrets & Environment Persistence (`keep_vars`)](#3-wrangler-secrets--environment-persistence-keep_vars)
+4. [From-Scratch Replication Runbook (Step-by-Step)](#4-from-scratch-replication-runbook-step-by-step)
+5. [Core Institutional Data Model & Storage Pipeline](#5-core-institutional-data-model--storage-pipeline)
+6. [Cybersecurity Architecture & Defense-in-Depth Registry](#6-cybersecurity-architecture--defense-in-depth-registry)
+7. [High-Tech Hermes AI Integration (21-Tool MCP + Human-in-the-Loop)](#7-high-tech-hermes-ai-integration-21-tool-mcp--human-in-the-loop)
+8. [Area 15 — Grafana-Grade Analytics & Institutional Telemetry](#8-area-15--grafana-grade-analytics--institutional-telemetry)
+9. [Chaos Engineering, 60-User Dynamic Simulation & Mobile QA Results](#9-chaos-engineering-60-user-dynamic-simulation--mobile-qa-results)
+10. [DevOps, CI/CD & Production Operations](#10-devops-cicd--production-operations)
+11. [FinOps Master Model — 1,000 to 1 Crore (10,000,000) Users](#11-finops-master-model--1000-to-1-crore-10000000-users)
+
+---
+
+## 1. End-to-End Platform Architecture
+
+FULCRUM-INDIA 3.0 separates **presentation** (Cloudflare Static Assets), **stateless security & business logic** (Hono on Cloudflare Workers), **authoritative data & auth** (Supabase PostgreSQL + Auth + Private Storage), and **autonomous intelligence** (Hermes Agent on your Personal Secure PC calling outbound over HTTPS with zero open ports).
 
 ```mermaid
 flowchart TB
-    subgraph Users["Platform Users (Desktop & Mobile PWA)"]
+    subgraph Users["Platform Users (Desktop + Mobile PWA)"]
         U1["Entrepreneurs (Aspirants)"]
         U2["Dedicated Guides & Co-Guides"]
         U3["Domain SMEs (CA / Legal / Food Tech)"]
-        U4["Directorate Admins (2-Admin Safe)"]
+        U4["Directorate Admins (2-Admin Concurrent Safe)"]
     end
 
-    subgraph Laptop["Personal Secure PC (Zero Open Ports)"]
+    subgraph Laptop["Personal Secure PC (Zero Inbound Ports)"]
         H["NousResearch Hermes Agent (v1.1.2+)"]
         LLM["DeepSeek V3.2 / Gemini Flash LLM"]
         SC["Scrapling (External .gov.in Portals Only)"]
@@ -26,11 +50,11 @@ flowchart TB
         H --> SC
     end
 
-    subgraph CF["Cloudflare Edge Network (fulcrum-3-version)"]
-        SPA["Static Assets: React 19 + Vite 6 + Tailwind v4 SPA"]
-        API["Hono Serverless API (/api/v1/*) - HttpOnly Cookies + CSP/HSTS"]
+    subgraph CF["Cloudflare Edge Network (Worker: fulcrum-3-version)"]
+        SPA["Static Assets: React 19 + Vite 6 + Tailwind v4 SPA (dist/client)"]
+        API["Hono Edge API (/api/v1/*) - HttpOnly Cookies + CSP/HSTS + Zod"]
         MCP["Hermes MCP Gateway (/api/v1/mcp/hermes) - 20 Read + 1 Staging Tool"]
-        CRON["Cloudflare Cron Trigger (0 3 * * * UTC Inactivity SLA Scan)"]
+        CRON["Cloudflare Cron Trigger (0 3 * * * UTC Daily Inactivity SLA Scan)"]
         SPA -->|"Same-Origin Fetch (credentials: include)"| API
     end
 
@@ -39,100 +63,192 @@ flowchart TB
         DB["PostgreSQL Database (23 Tables + Strict RLS + Audit Logs)"]
         ST1["Private Bucket: aspirant-profile-photos (<=250 KB WebP)"]
         ST2["Private Bucket: professional-headshots (<=150 KB WebP)"]
-        ST3["Private Bucket: case-documents (<=5 MB/file, 25 MB/venture)"]
+        ST3["Private Bucket: case-documents (<=5 MB/file, 25 docs / 25 MB venture)"]
     end
 
     U1 & U2 & U3 & U4 -->|"HTTPS Browser"| SPA
     H -->|"Outbound HTTPS POST (Bearer HERMES_READ_KEY)"| MCP
 
-    API -->|"Auth & Session Verify"| AUTH
-    API -->|"Scoped Queries & Audited Mutations"| DB
-    API -->|"Magic-Byte Validated Uploads & Expiring Signed URLs"| ST1 & ST2 & ST3
-    MCP -->|"PII-Scrubbed Read-Only Projections & Staging Proposals"| DB
-    CRON -->|"Daily SLA Escalations"| DB
+    API -->|"Auth Verify & Server-Side Logout Revocation"| AUTH
+    API -->|"Scoped Queries, 409 Optimistic Locks & Audited Writes"| DB
+    API -->|"Magic-Byte Verified Uploads & 60s-15m Signed URLs"| ST1 & ST2 & ST3
+    MCP -->|"PII-Scrubbed Live Reads & Staging-Only Proposals"| DB
+    CRON -->|"Automated Daily Mentor Inactivity Escalations"| DB
 ```
 
----
+### Architectural Principles
 
-## 2. How Every Layer Connects (Plain-English Summary)
-
-| Layer | Technology | Role in FULCRUM 3.0 |
+| Layer | Technology | Non-Negotiable Responsibility |
 |---|---|---|
-| **Frontend UI** | React 19, TypeScript, Vite 6, Tailwind v4, Radix UI, TanStack Query | Served globally as static assets straight from Cloudflare Edge (`dist/client`). Stores **zero** JWTs in `localStorage` and **zero** user data locally. |
-| **Edge API & Security** | Hono on Cloudflare Workers (`src/worker/`) | Runs `/api/v1/*` on every request with `HttpOnly; SameSite=Lax` cookies, CSP/HSTS headers (`public/_headers`), Zod schema validation, Turnstile anti-bot checks, and optimistic locking (`409`) for concurrent Admins. |
-| **Database & Auth** | Supabase PostgreSQL + Supabase Auth + Resend SMTP | Authoritative storage for all profiles, multi-role grants, relationships, Journey Spine events, Messenger consultations, 179 government schemes, audit logs, and auth emails. |
-| **Private File Storage** | 3 Non-Public Supabase Storage Buckets | Isolated storage for profile photos, mentor headshots, and private Case Vault documents — never public, always served via short-lived signed URLs (`60s`–`15m`). |
-| **AI Chief of Staff** | Hermes Agent on Personal PC + `/api/v1/mcp/hermes` | Connects outbound over HTTPS using a dedicated revocable `HERMES_READ_KEY`. Reads live structured Supabase truth via 20 read-only tools and submits 1-click drafts via 1 staging-only tool (`propose_admin_action`). |
+| **Frontend UI** | React 19, TypeScript, Vite 6, Tailwind v4, Radix UI, TanStack Query, Framer Motion | Served globally as static assets from Cloudflare Edge (`$0` egress). Holds **zero JWTs in `localStorage`** and **zero business data** locally. Mobile-first responsive across iOS & Android (`360px`–`1440px+`). |
+| **Edge API Gateway** | Hono on Cloudflare Workers (`src/worker/`) | Runs `/api/v1/*` with `HttpOnly; SameSite=Lax` cookies, strict CORS, CSP/HSTS headers, Zod input validation, fail-closed NDA & lifecycle gates, and `409` optimistic locking for concurrent Admins. |
+| **Database & Auth** | Supabase PostgreSQL + Supabase Auth + Resend SMTP | Single source of truth for profiles, multi-role grants, mentor relationships, Journey Spine, Messenger consultations, 179 schemes, private workflows, Hermes draft queue, and immutable audit logs. |
+| **Private File Vaults** | 3 Non-Public Supabase Storage Buckets (`public: false`) | Client-side auto-WebP compression (`<=150 KB` avatars, `<=350 KB` certificate scans), server-side binary magic-byte validation, DB-rollback on upload fault, and live re-authorization on every `60s` signed download URL. |
+| **AI Chief of Staff** | NousResearch Hermes Agent + `/api/v1/mcp/hermes` | Outbound-only HTTPS JSON-RPC 2.0 MCP server authenticated via a dedicated revocable `HERMES_READ_KEY`. Exposes **20 strictly read-only tools + 1 staging-only draft queue tool** (`0` direct live writes/deletes). |
 
 ---
 
-## 3. Private Photo & Case Document Upload Pipeline
+## 2. Repository Layout & Software Blueprint
 
-Every photo and image scan is **automatically shrunk in the user's browser** before it ever hits Cloudflare Workers or Supabase Storage, keeping 10,000-user storage inside Supabase Pro's base allowance.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Entrepreneur / Mentor
-    participant UI as React Browser App
-    participant API as Cloudflare Worker (/api/v1)
-    participant DB as Supabase Postgres
-    participant ST as Supabase Private Bucket
-
-    User->>UI: Picks Photo (6 MB) or DPR/Certificate Scan
-    alt Image File (Avatar or Certificate Scan)
-        UI->>UI: Auto-resize & compress to WebP (Avatar <=150 KB, Scan <=350 KB)
-    else PDF / DOCX / XLSX / CSV / TXT
-        UI->>UI: Pre-check <=5 MB per file & <=25 files / 25 MB venture quota
-    end
-    UI->>API: POST multipart/form-data (HttpOnly Cookie)
-    API->>API: Verify Session, Role/Case Auth, Binary Magic Bytes & Quotas
-    API->>ST: Upload to Private Bucket (public: false)
-    API->>DB: Save metadata & delete replaced avatar if applicable
-    API-->>UI: 201 Created + Updated Quota Meter
-
-    Note over User,ST: When Authorized Mentor Clicks Download
-    User->>API: GET /workflows/:aspirantId/documents/:docId/url
-    API->>DB: Re-verify Active NDA + Current Assignment (Blocks Revoked Mentors!)
-    API->>ST: Generate 60-Second Attachment Signed URL
-    API-->>User: Time-Limited Private Download Link
+```text
+fulcrum-3/
+├── wrangler.jsonc                 # Cloudflare Workers config (keep_vars, static SPA routing, cron, env blocks)
+├── vite.config.ts                 # Vite 6 + @cloudflare/vite-plugin dual SSR Worker + Client SPA build
+├── package.json & package-lock.json
+├── public/_headers                # Security headers (CSP, HSTS, X-Frame-Options, nosniff, Permissions-Policy)
+├── migrations/                    # Ordered PostgreSQL DDL & RLS migrations (000 through 014_hermes_action_queue.sql)
+├── scripts/
+│   └── seed-sandbox-simulation.mjs # Reversible 7-account @sandbox.fulcrum.test seeder (--seed / --cleanup)
+├── src/
+│   ├── shared/                    # Shared isomorphic TypeScript contracts (used by BOTH Worker & Client)
+│   │   ├── constants/taxonomy.ts  # TN districts, MSME sectors, stages, statutory labels, Sole Admin email
+│   │   ├── domain/                # Deterministic 179-scheme matcher, profile readiness %, consultation thread parser
+│   │   ├── schemas/validation.ts  # Strict Zod request & proposal schemas
+│   │   └── types/database.ts      # Strongly typed DB & API contracts
+│   ├── worker/                    # Cloudflare Worker Hono Backend
+│   │   ├── index.ts               # Hono app entry, CORS, route mounting, SPA fallback, scheduled Cron trigger
+│   │   ├── middleware/auth.ts     # JWT verification, Sole Admin lock, fail-closed lifecycle & NDA gates, rate limit
+│   │   ├── routes/                # auth, profiles, relationships, roles, journeys, schemes, consultations,
+│   │   │                          # workflows, governance, and hermes (/api/v1/mcp/hermes + /api/v1/hermes/*)
+│   │   └── services/              # Domain logic: account-lifecycle, consultations, dossier, governance,
+│   │                              # hermes, hermes-intelligence, hermes-queue, inactivity, journey,
+│   │                              # mentorship-workflows, notifications, photos, relationships, schemes, telemetry
+│   └── client/                    # React 19 SPA Frontend
+│       ├── layouts/AppShell.tsx   # Responsive desktop collapsible rail + mobile drawer + role-tuned bottom nav
+│       ├── components/charts/GrafanaPrimitives.tsx # Zero-dependency SVG gauges, stacked/line charts, bars, funnels
+│       └── features/              # landing, auth, aspirant, guide, sme, journey, schemes, consultations,
+│                                  # workflows (Case Hub), and admin (Areas 1–15 incl. Hermes & Analytics)
+└── tests/                         # 8 automated Vitest suites (49/49 passing)
+    ├── unit/                      # Golden 179-scheme parity + consultation threading
+    ├── security/                  # Auth/RBAC regressions + Hermes MCP security boundaries
+    ├── integration/               # End-to-end Worker REST workflow contracts
+    ├── performance/               # 179-scheme latency p50/p95 + 50-request concurrency benchmarks
+    └── chaos/                     # Full 4-role chaos (ACT I–X) + 60-user dynamic Hermes/Telemetry value-drift
 ```
 
 ---
 
-## 4. Hermes 21-Tool MCP & Human-in-the-Loop Draft Queue Flow
+## 3. Wrangler, Secrets & Environment Persistence (`keep_vars`)
 
-Hermes can analyze **100% of live sanitized profiles, 30-milestone Journeys, Case Hub wrap-ups, 179 schemes, market demand, and quant stats** — while executing **zero direct live database mutations**.
+### Why Cloudflare Workers Wiped Dashboard Variables Earlier — And How We Fixed It Permanently
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Sole Administrator
-    participant Hermes as Hermes Laptop (DeepSeek / Gemini)
-    participant MCP as Cloudflare Worker (/api/v1/mcp/hermes)
-    participant DB as Supabase Postgres
-    participant Area14 as Area 14 Approve Queue (Web UI)
+By default in Cloudflare Workers, when GitHub auto-deploys a repo with a `wrangler.jsonc` file, **Cloudflare treats `wrangler.jsonc` as the authoritative list of plain-text `vars`**. Any plain-text `Variable` you added in the Cloudflare Dashboard that wasn't also inside `wrangler.jsonc` gets **removed on the next `git push`**!
 
-    Hermes->>MCP: Outbound HTTPS POST (Bearer HERMES_READ_KEY)
-    MCP->>MCP: Constant-Time Key Check + Rate Limit
-    MCP->>DB: Execute Read-Only Tools (#1-#12, #14-#21)
-    DB-->>MCP: Raw Rows
-    MCP->>MCP: Strip PII (Emails/Phones/Photos/Complaints/Private Notes/<48h Chats)
-    MCP-->>Hermes: Clean Structured JSON (~150ms)
+We eliminated this permanently with a **3-part configuration design** inside [wrangler.jsonc](wrangler.jsonc) and [auth.routes.ts](src/worker/routes/auth.routes.ts):
 
-    Hermes->>MCP: Call Tool #13 propose_admin_action (Staging Only)
-    MCP->>DB: Insert PENDING Card into hermes_action_queue (Deduplicated)
-    MCP-->>Hermes: Queued for Human Approval (0 Live Writes!)
-
-    Admin->>Area14: Opens Area 14 -> Approve Queue
-    Admin->>Area14: Reviews / Edits Draft -> Clicks Approve (or Batch Approve Selected)
-    Area14->>DB: Atomic PENDING Claim (409 on 2-Admin Race) -> Execute Audited Service
-    DB-->>Admin: Live Assignment / Directorate Note / Nudge / Scheme Logged in Audit Trail
+```jsonc
+{
+  "name": "fulcrum-3-version",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "keep_vars": true,
+  "vars": {
+    "APP_ENV": "production",
+    "SOLE_ADMIN_EMAIL": "fulcrumindia1@gmail.com",
+    "SOLE_ADMIN_UUID": "616304b5-aef5-4cd0-88be-2fda7ddf7f88",
+    "APP_BASE_URL": "https://fulcrum-3-version.fulcrumindia1.workers.dev"
+  },
+  "triggers": { "crons": ["0 3 * * *"] }
+}
 ```
+
+### How Each Setting Works
+
+1. **`"keep_vars": true`:** Tells Cloudflare's deploy engine **NEVER** to delete variables or secrets configured in the Cloudflare Dashboard when a GitHub push triggers a new build.
+2. **Public Config in `wrangler.jsonc` `vars` vs. Private Keys in Dashboard `Type: Secret`:**
+   - **Non-secret config** (`APP_ENV`, `APP_BASE_URL`, `SOLE_ADMIN_EMAIL`, `SOLE_ADMIN_UUID`) lives safely in `wrangler.jsonc`.
+   - **Sensitive credentials** (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `HERMES_READ_KEY`, plus optional `TURNSTILE_SECRET_KEY` / `CRON_SECRET`) are stored **once** in Cloudflare Dashboard using **`Type: Secret`** (encrypted at rest, never committed to Git, never overwritten by pushes!).
+3. **`"run_worker_first": ["/api/*"]` + `"not_found_handling": "single-page-application"`:**
+   - Guarantees every `/api/v1/*` and `/api/v1/mcp/hermes` request hits our Hono Worker first (never shadowed by static files), while every frontend route (`/dashboard`, `/admin/hermes`, `/consultations`) cleanly serves `dist/client/index.html` at `$0` Worker compute cost!
+4. **Localhost Cookie Compatibility Without Changing `wrangler.jsonc`:**
+   - Even though `wrangler.jsonc` defaults `APP_ENV: "production"`, [auth.routes.ts](src/worker/routes/auth.routes.ts) inspects the actual incoming request URL (`http://localhost:*` / `http://127.0.0.1:*`) so local development sets `HttpOnly` cookies over HTTP cleanly while production HTTPS enforces `Secure; HttpOnly; SameSite=Lax`!
+5. **`package-lock.json` Synchronization Rule:**
+   - Cloudflare Workers CI runs `npm clean-install` (`npm ci`). Whenever you add or upgrade any package in `package.json`, ALWAYS run `npm install` locally and commit **both** `package.json` and `package-lock.json` together so Cloudflare builds never fail with `EUSAGE`.
 
 ---
 
-## 5. Core Institutional Data Model (Supabase PostgreSQL)
+## 4. From-Scratch Replication Runbook (Step-by-Step)
+
+Follow these exact 6 steps to deploy an identical FULCRUM 3.0 instance on any new Cloudflare + Supabase account:
+
+### Step 1 — Provision Supabase Project & Database Schema
+1. Create a Supabase project (Free for sandbox, Pro for production) and copy your 3 keys from **Project Settings → API**:
+   - `SUPABASE_URL` (`https://<ref>.supabase.co`)
+   - `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...` / anon key)
+   - `SUPABASE_SECRET_KEY` (`sb_secret_...` / service role key)
+2. Run SQL migrations in **Supabase SQL Editor** in numeric order from `migrations/000_*` through [migrations/014_hermes_action_queue.sql](migrations/014_hermes_action_queue.sql).
+3. Ensure these 3 **non-public** Storage Buckets exist (`public: false`):
+   - `aspirant-profile-photos`
+   - `professional-headshots`
+   - `case-documents` *(auto-created on first upload if missing)*
+4. Configure **Supabase Auth → SMTP Settings** with **Resend** (custom sending domain) and set **Site URL** + **Redirect URLs** to your live domain (`/reset-password`, `/login`).
+5. Create the Sole Admin Auth user matching `SOLE_ADMIN_EMAIL` and `SOLE_ADMIN_UUID` in `wrangler.jsonc`.
+
+### Step 2 — Local Development Setup
+```powershell
+git clone https://github.com/fulcrumindia1/fulcrum-3-version.git
+cd fulcrum-3-version
+npm ci
+```
+Create a gitignored `.dev.vars` file in the project root (never commit this file!):
+```env
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+SUPABASE_SECRET_KEY=sb_secret_...
+HERMES_READ_KEY=paste_your_random_48_char_key_here
+```
+Start the unified Vite + Cloudflare Worker dev server (`http://localhost:5173`):
+```powershell
+npm run dev
+```
+
+### Step 3 — Generate Your Revocable `HERMES_READ_KEY`
+You create this key yourself (treat it like a dedicated read-only API password):
+```powershell
+-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+```
+
+### Step 4 — Deploy to Cloudflare Workers via GitHub
+1. Push your repository to GitHub (`main` branch).
+2. In **Cloudflare Dashboard → Workers & Pages → Create → Workers → Connect to Git**, select your repo:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npx wrangler deploy`
+   - **Root directory:** `/` *(where `wrangler.jsonc` and `package.json` live)*
+3. Open **Workers & Pages → `fulcrum-3-version` → Settings → Variables and secrets → `+ Add variable`** and add these **4 items as `Type: Secret`**:
+   - `SUPABASE_URL`
+   - `SUPABASE_PUBLISHABLE_KEY`
+   - `SUPABASE_SECRET_KEY`
+   - `HERMES_READ_KEY`
+4. Optional hardening secrets: `TURNSTILE_SECRET_KEY` (Cloudflare anti-bot on login/signup/recovery) and `CRON_SECRET` (if triggering cron manually).
+
+### Step 5 — Verify Live Health & Security Boundaries
+```powershell
+# 1. Public health check (must return 200 OK)
+curl.exe https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/health
+
+# 2. Locked MCP test without key (must return 401 INVALID_HERMES_KEY)
+curl.exe -i https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes
+
+# 3. Unlocked MCP discovery test with your key (must return 200 OK + tools_count: 21)
+curl.exe -H "Authorization: Bearer YOUR_HERMES_READ_KEY" https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes
+```
+
+### Step 6 — Connect Hermes on Your Personal Secure PC
+Follow [HERMES_CONNECT_ELI5_GUIDE.md](HERMES_CONNECT_ELI5_GUIDE.md) or [Section 7 below](#7-high-tech-hermes-ai-integration-21-tool-mcp--human-in-the-loop) to drop your endpoint URL + `HERMES_READ_KEY` into `~/.hermes/config.yaml`.
+
+---
+
+## 5. Core Institutional Data Model & Storage Pipeline
+
+### A. Core PostgreSQL Entity-Relationship Model
 
 ```mermaid
 erDiagram
@@ -152,8 +268,8 @@ erDiagram
         text role
         text full_name
         text district
-        jsonb profile_data "business, statutory, _case_workflows"
-        text account_status
+        jsonb profile_data "personal, business, statutory, _case_workflows"
+        text account_status "ACTIVE / TEMPORARILY_SUSPENDED / PENDING_DELETION / ARCHIVED"
         boolean legal_hold
     }
     RELATIONSHIPS {
@@ -171,6 +287,7 @@ erDiagram
         text actor_role
         text event_type
         jsonb event_data
+        timestamptz deleted_at
     }
     HELP_REQUESTS {
         uuid id PK
@@ -183,101 +300,293 @@ erDiagram
     }
     HERMES_ACTION_QUEUE {
         uuid id PK
-        text action_type "ASSIGN_GUIDE / SME / NOTE / NUDGE / DRAFT_SCHEME"
+        text action_type "ASSIGN_GUIDE / ASSIGN_SME / POST_DIRECTORATE_NOTE / NUDGE_MENTOR / DRAFT_SCHEME"
         text status "PENDING / APPROVED / REJECTED / FAILED"
         int confidence_score
         text dedupe_key
     }
 ```
 
----
+### B. Private Photo & Case Document Upload Pipeline (Auto-WebP + Rollback Safe)
 
-## 6. Workspace Modules & Features
+Every photo and document scan is **auto-resized and compressed to WebP inside the browser** (`<=150 KB` profile avatars, `<=350 KB` document scans) before crossing the wire, paired with hard per-venture quotas (`max 25 files`, `max 5 MB/file`, `max 25 MB/venture`) and fault-tolerant storage transactions:
 
-- **Entrepreneur Workspace:** Venture Home, Enterprise Profile & Statutory Readiness, Chronological Journey Spine, Private Case Hub (Bespoke Action Plan → Journey Graduation, Private Document Vault with live `25 files / 25 MB` meter, 1-on-1 Session Scheduler + Quiet Session Pulse), Formally Released Schemes *(strict gatekeeper parity)*, and Messenger Consultations with Mentor Contact Switcher.
-- **Guide Workspace:** Assigned Entrepreneur Directory, Full Case Inspection, Deterministic 179-Scheme Gatekeeper Evaluation & Release, Inline Red Flags / Panel Nuances, Consultation Inbox, and Proactive Check-Ins.
-- **Domain SME Workspace:** COI Declaration Enforcement, Assigned Cases, Specialist Consultations, Private Mentor Advisory Notes, and Confidential Admin Directives.
-- **Directorate Admin (Areas 1–15):**
-  - Areas 1–13: Directories, Selective Co-Guide/SME Rebalancing, 179-Scheme Catalogue (inline Red Flags/Nuances), Multi-Role Grants, NDA/Legal Records, Confidential Complaints, Inactivity SLA Monitor, External Contact Log, COI Reviews, Account Lifecycle & Legal Holds.
-  - **Area 14 (`Hermes AI Intelligence`):** Unified *"Waiting on Directorate Today"* Command Strip, **Approve Queue** (1-click & Batch Approve + Auto-Generate Morning Drafts), **Live Intervention** (`≥48h` stalled chats + Scheme Rollout Bottlenecks), Deterministic Matchmaker, Monthly Report, Sanitized Exports, and 21-Tool Setup Kit.
-  - **Area 15 (`Analytics & Telemetry`):** Grafana-grade clickable drill-down KPI gauges, activity time-series, lifecycle & scheme funnels, district supply-vs-demand bars, mentor caseload + Median Response SLA (`Xh`), Case Hub Execution Health, and IT/InfoSec production readiness checks.
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Entrepreneur / Mentor
+    participant UI as React Browser App
+    participant API as Cloudflare Worker (/api/v1)
+    participant DB as Supabase Postgres
+    participant ST as Supabase Private Bucket
 
----
+    User->>UI: Selects Photo (6 MB) or DPR/Udyam PDF
+    alt Image File (Avatar or Certificate Scan)
+        UI->>UI: Auto-resize & compress to WebP (Avatar <=150 KB, Scan <=350 KB)
+    else PDF / DOCX / XLSX / CSV / TXT
+        UI->>UI: Pre-check <=5 MB/file & <=25 files / 25 MB venture quota
+    end
+    UI->>API: POST multipart/form-data (HttpOnly Cookie)
+    API->>API: Verify Session, Active NDA/Case Access, Binary Magic Bytes & Quotas
+    API->>ST: Upload to Private Bucket (public: false)
+    API->>DB: Commit Metadata to profiles._case_workflows
+    alt DB Commit Fails (Chaos Fault)
+        API->>ST: Immediate Rollback remove([storagePath]) (Zero Orphan Files!)
+        API-->>UI: 500 WORKFLOW_SAVE_FAILED
+    else Success
+        API-->>UI: 201 Created + Updated Live Quota Badge
+    end
 
-## 7. FinOps Model — Running **10,000 Active Users** (Per Day & Per Month)
+    Note over User,ST: Delete Flow (DB-First Integrity)
+    User->>API: DELETE /workflows/:aspirantId/documents/:docId
+    API->>DB: Commit Metadata Removal FIRST (Zero Broken Ghost Pointers!)
+    API->>ST: Remove Blob from Private Bucket
 
-Assumptions for a **10,000-user institutional cohort** *(~8,000 Entrepreneurs + 1,200 Guides + 800 SMEs)* staying **100% on Supabase Pro + Cloudflare Workers**, using our built-in WebP auto-compression (`~45 KB` avatars, `~220 KB` document scans) and per-venture quotas (`25 docs / 25 MB max`):
-
-### A. Daily & Monthly Operational Volume (10,000 Users)
-
-| Workload Metric | Estimated Daily Volume | Estimated Monthly Volume | Included Allowance |
-|---|---:|---:|---|
-| **Active Daily Users (DAU ~20%)** | ~2,000 users / day | ~10,000 MAU | `100,000` MAU in Supabase Pro |
-| **API Requests (Cloudflare Workers)** | ~150,000 – 250,000 req / day | ~4.5M – 7.5M req / mo | `10,000,000` req / mo in Workers Paid |
-| **Static SPA Asset Loads** | Unlimited | Unlimited | `Unlimited` & `$0` on Cloudflare Workers Assets |
-| **New Journey Milestones Logged** | ~500 – 800 events / day | ~15,000 – 24,000 / mo *(~200k total)* | `8 GB` DB in Supabase Pro *(~1.2 GB total used)* |
-| **Profile Photos Stored** *(10k × ~45 KB WebP)* | ~20–50 updates / day | **~0.45 GB** total | `100 GB` Storage in Supabase Pro |
-| **Case Vault Docs Stored** *(8k × ~6–8 MB avg)* | ~150–300 uploads / day | **~45 – 65 GB** total | `100 GB` Storage in Supabase Pro |
-| **File Downloads & API Egress** | ~1.5 – 3.0 GB / day | **~45 – 90 GB / mo** | `250 GB` Egress in Supabase Pro |
-
-### B. Exact Daily & Monthly Cost Breakdown *(USD & ~INR @ ₹85/$1)*
-
-| Cost Line Item | **Mode 1: Monthly Laptop Hermes** *(1×/mo DeepSeek on Your PC)* | **Mode 2: Daily 24/7 Cloud Hermes** *(Daily 8 AM Autopilot + Q&A)* | Notes |
-|---|---|---|---|
-| **Supabase Pro** *(Postgres 8 GB + Auth 100k MAU + 100 GB Storage + 250 GB Egress + Daily Backups)* | **$25.00 / mo** *(~₹71 / day)* | **$25.00 / mo** *(~₹71 / day)* | Fits inside base limits (`$0` overage) |
-| **Cloudflare Workers Paid** *(10M API req/mo + Cron + Rate Limit + Free Turnstile)* | **$5.00 / mo** *(~₹14 / day)* | **$5.00 / mo** *(~₹14 / day)* | Static React files are `$0` |
-| **Hermes Host** | **$0.00 / mo** *(Your Laptop)* | **$5.00 / mo** *(~₹14 / day — CF Container / Fly.io)* | Laptop = `$0`; Cloud = 24/7 cron |
-| **Hermes LLM Tokens (DeepSeek V3.2)** | **~$0.50 / mo** *(~₹1.50 / day)* | **~$4.00 / mo** *(~₹11 / day)* | Exception-only MCP + 90% prefix caching |
-| **Custom Domain + Resend SMTP** | **$1.00 – $21.00 / mo** *(~₹3 – ₹60 / day)* | **$1.00 – $21.00 / mo** *(~₹3 – ₹60 / day)* | Free `<3k` emails/mo; `$20/mo` Pro `50k`/mo |
-| **TOTAL COST PER DAY (10,000 Users)** | **~$1.05 – $1.72 / day *(~₹90 – ₹146 / day)*** | **~$1.33 – $2.00 / day *(~₹113 – ₹170 / day)*** | — |
-| **TOTAL COST PER MONTH (10,000 Users)** | **~$31.50 – $51.50 / mo *(~₹2,680 – ₹4,380 / mo)*** | **~$40.00 – $60.00 / mo *(~₹3,400 – ₹5,100 / mo)*** | **~₹0.27 – ₹0.51 per user / month!** |
-
-> **Scale-Up Note (Past 1,000 Users):** Apply [migrations/014_hermes_action_queue.sql](migrations/014_hermes_action_queue.sql) in Supabase SQL Editor and switch MCP summary queries to paginated SQL exception views so Worker memory stays lean well past 10,000 users.
-
----
-
-## 8. Quick Start & Cloudflare Deployment
-
-### Local Development
-```powershell
-cd fulcrum-3
-npm install
-# Create gitignored .dev.vars with your 3 Supabase keys (+ optional HERMES_READ_KEY):
-#   SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-#   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-#   SUPABASE_SECRET_KEY=sb_secret_...
-#   HERMES_READ_KEY=<random-48-char-secret>
-npm run dev
-```
-
-### Cloudflare Workers Production Secrets
-`wrangler.jsonc` enables `"keep_vars": true` and production defaults so GitHub pushes **never** erase your secrets. Add these 4 values once in **Cloudflare Dashboard → Workers & Pages → `fulcrum-3-version` → Settings → Variables and secrets** using **`Type: Secret`**:
-
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SECRET_KEY`
-- `HERMES_READ_KEY` *(generate any random 48-character key)*
-
-### Pushing Updates to GitHub (Auto-Deploys to Cloudflare Workers)
-```powershell
-cd fulcrum-3
-git add .
-git commit -m "describe your update"
-git push origin main
+    Note over User,ST: Private Download Flow (Zero Stale Access)
+    User->>API: GET /workflows/:aspirantId/documents/:docId/url
+    API->>DB: Re-verify Active NDA + Current Assignment (Revoked Mentors Blocked!)
+    API->>ST: Generate 60-Second Attachment Signed URL
+    API-->>User: Short-Lived Signed Download Link
 ```
 
 ---
 
-## 9. Scripts & Guides
+## 6. Cybersecurity Architecture & Defense-in-Depth Registry
 
-| Command | Description |
+FULCRUM-INDIA 3.0 enforces **zero-trust, fail-closed institutional security** verified by both automated security regression suites and adversarial chaos testing:
+
+| Security Domain | Implemented Controls & Invariants | Verified Source |
+|---|---|---|
+| **Session & Token Hygiene** | Strictly `HttpOnly; SameSite=Lax; Secure` (on HTTPS) cookies. **Zero** `access_token` or `refresh_token` stored in browser `localStorage` or echoed in JSON responses. `/auth/logout` revokes active sessions server-side via `admin.auth.admin.signOut(jwt, "local")`. | [auth.routes.ts](src/worker/routes/auth.routes.ts), [api.ts](src/client/lib/api.ts) |
+| **Signup Anti-Overwrite & Anti-Enumeration** | Public `/auth/signup` hardcodes `role: "aspirant"`, blocks Sole Admin email with **`403 SOLE_ADMIN_EMAIL_RESERVED`**, ignores duplicate Supabase anti-enumeration stubs (`identities: []`) without touching `profiles`, and uses non-overwriting `insert` guarded by `!existingProf`. `/auth/password-recovery` returns neutral `200` on non-rate-limit errors. | [auth.routes.ts](src/worker/routes/auth.routes.ts) |
+| **Sole Admin & Fail-Closed RBAC** | Sole Platform Administrator strictly pinned to `SOLE_ADMIN_EMAIL` + `SOLE_ADMIN_UUID` (immune to suspension/archival/deletion). Every `/api/v1/*` request derives identity strictly from verified Supabase JWT (never trusts client UUID/role headers). Suspended (`TEMPORARILY_SUSPENDED`) and `ARCHIVED` users are blocked fail-closed. | [auth.ts](src/worker/middleware/auth.ts), [account-lifecycle.service.ts](src/worker/services/account-lifecycle.service.ts) |
+| **Legal, NDA & COI Gates** | Guides and Domain SMEs cannot access cases or be assigned until signing the active versioned NDA in `legal_documents` + `legal_acceptances`. Domain SMEs who declare a Conflict of Interest (`sme_conflict_declarations`) are hard-blocked (`400 MENTOR_NOT_ASSIGNABLE`) and immediately stripped from Hermes matchmaking. | [relationships.service.ts](src/worker/services/relationships.service.ts), [governance.service.ts](src/worker/services/governance.service.ts) |
+| **Strict Role Data Isolation** | Aspirants **never** see uncurated intelligent matches, scheme `red_flags`, `hidden_agenda`, `guide_note`, `application_prompt`, private mentor notes (`is_private_mentor_note`), Mentor Executive Briefs, or Mentor-to-Admin Directives. `FEELING_STUCK` session pulses are hidden from non-Admin mentors to protect founder psychological safety. | [schemes.service.ts](src/worker/services/schemes.service.ts), [consultations.service.ts](src/worker/services/consultations.service.ts), [mentorship-workflows.service.ts](src/worker/services/mentorship-workflows.service.ts) |
+| **OWASP CSV Formula Injection Defense** | Area 14 CSV exports (`toCsv()`) neutralize spreadsheet formula execution (`=`, `+`, `-`, `@`, `\t`, `\r`) by prefixing `'` on all non-numeric cells before RFC 4180 escaping, blocking Excel/Sheets payload execution from hostile business names. | [hermes.service.ts](src/worker/services/hermes.service.ts) |
+| **Storage Integrity & Binary Verification** | Magic-byte binary inspection on every upload (PDF/DOCX/XLSX/WebP/PNG/JPEG), Windows MIME fallback hardening, hard per-venture quotas (`25 docs / 5 MB / 25 MB`), automatic storage rollback if DB write faults, and DB-first delete ordering. | [photos.service.ts](src/worker/services/photos.service.ts), [mentorship-workflows.service.ts](src/worker/services/mentorship-workflows.service.ts) |
+| **2-Admin Concurrency Safety** | Optimistic locking (`expectedUpdatedAt` / `expectedExistingIds` → `409 CONCURRENT_ADMIN_EDIT`), atomic `PENDING` claim on `hermes_action_queue` (`409 PROPOSAL_ALREADY_PROCESSED`), 6-hour mentor nudge deduplication, and `409 SESSION_ALREADY_COMPLETED` immutability guard. | [hermes.service.ts](src/worker/services/hermes.service.ts), [hermes-queue.service.ts](src/worker/services/hermes-queue.service.ts) |
+| **Hermes Zero-PII & DoS Hardening** | Dedicated constant-time verified `HERMES_READ_KEY`, rate limiting, input clamping (`<=200` chars, `<=20` keywords), regex PII scrubbing (`[redacted-phone]`, `[redacted-email]`) across excerpts, Journey text, and workflow signals, plus hard exclusion of photos, complaints, private notes, and `<48h` chats. | [hermes.routes.ts](src/worker/routes/hermes.routes.ts), [hermes.service.ts](src/worker/services/hermes.service.ts) |
+| **HTTP Edge Hardening** | Production CORS rejects `http://localhost:*` origins when `APP_ENV === "production"`. `public/_headers` enforces `Strict-Transport-Security`, strict `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy`. | [index.ts](src/worker/index.ts), [public/_headers](public/_headers) |
+
+---
+
+## 7. High-Tech Hermes AI Integration (21-Tool MCP + Human-in-the-Loop)
+
+Instead of fragile browser scraping or exposing your database directly to an AI, FULCRUM exposes a **JSON-RPC 2.0 Streamable HTTP MCP Endpoint** (`/api/v1/mcp/hermes`) backed by **live structured Supabase queries** (~150ms latency — live structured RAG that never goes stale!).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Sole Administrator
+    participant Hermes as Hermes Agent (Personal Secure PC)
+    participant MCP as Cloudflare Worker (/api/v1/mcp/hermes)
+    participant DB as Supabase Postgres
+    participant Area14 as Area 14 Approve Queue (Web UI)
+
+    Hermes->>MCP: Outbound HTTPS POST (Bearer HERMES_READ_KEY)
+    MCP->>MCP: Constant-Time Key Check + Rate Limit + Input Clamping
+    MCP->>DB: Execute Read-Only MCP Tools (#1–#12, #14–#21)
+    DB-->>MCP: Active-User Scoped Rows
+    MCP->>MCP: Strip PII (Emails/Phones/Photos/Complaints/Private Notes/<48h Chats)
+    MCP-->>Hermes: Clean Structured JSON (~150ms)
+
+    Hermes->>MCP: Call Tool #13 propose_admin_action (Staging Queue Only)
+    MCP->>DB: Insert Deduplicated PENDING Card in hermes_action_queue
+    MCP-->>Hermes: Queued for Human Review (0 Direct Live Writes!)
+
+    Admin->>Area14: Opens Area 14 -> Approve Queue
+    Admin->>Area14: Edits / Reviews Drafts -> Clicks Approve or Batch Approve Selected
+    Area14->>DB: Atomic PENDING Claim (409 on 2-Admin Race) -> Execute Audited Service
+    DB-->>Admin: Live Assignment / Directorate Note / Nudge / New Scheme Committed
+```
+
+### Complete 21-Tool MCP Catalog (`20` Read-Only + `1` Staging-Only, `0` Direct Live Write/Delete)
+
+| Group | # | Tool Name | Capability |
+|---|---:|---|---|
+| **Institutional Core** | 1 | `get_institutional_overview` | Deduplicated `total_unique_active_users`, active ventures/Guides/SMEs, gender & social category inclusion stats, real Guide/SME interaction counts (`guides_who_interacted_count`, `assigned_zero_interaction_count`), distributions. |
+| | 2 | `list_aspirants_needing_attention` | Triage list flagging missing Guide, profile `<60%`, chats `>48h`, stalled Journey `>14d`, and ready-without-schemes. |
+| | 3 | `list_unassigned_aspirants` | Active entrepreneurs currently lacking a Dedicated Guide. |
+| | 4 | `get_aspirant_dossier` | Deep sanitized profile + up to **30 chronological Journey milestones** + Case Hub wrap-ups/actions/doc statuses + assigned mentors + released schemes + momentum metrics (zero PII, zero handover notes). |
+| | 5 | `find_mentor_candidates` | Deterministically ranks active, NDA-verified, COI-clear Guides or SMEs by sector, district, expertise, and caseload headroom (never uses personal demographics). |
+| | 6 | `get_mentor_workload_summary` | Active caseload, open consultations, real interaction counts, and inactivity alerts per Guide/SME. |
+| | 7 | `get_consultation_backlog` | Aggregate SLA wait times & stale consultation queues. |
+| | 8 | `get_aspirant_scheme_matches` | Runs FULCRUM's deterministic 179-scheme engine for one venture with eligibility reasons & missing statutory flags. |
+| | 9 | `get_monthly_institutional_report` | Executive Directorate summary with coverage %, bottlenecks, and top priority cases. |
+| | 10 | `get_case_workflow_signals` | Sanitized counts of open/overdue Case Hub actions, vault docs awaiting review, 1-on-1 sessions, pending SME referrals, and `FEELING_STUCK` early warnings (PII-scrubbed). |
+| **Solo-Admin Ops** | 11 | `get_overdue_consultation_excerpts` | PII-scrubbed excerpts strictly scoped to unresolved threads stalled `>=48h` (routine `<48h` chats remain private!). |
+| | 12 | `get_scheme_unlock_bottlenecks` | Profile-ready (`>=60%`) ventures with `0` formally released schemes, grouped by assigned Guide + top 2 matches. |
+| **Staging Queue** | 13 | `propose_admin_action` | **Staging-only:** Submits `ASSIGN_GUIDE`, `ASSIGN_SME`, `POST_DIRECTORATE_NOTE`, `NUDGE_MENTOR`, or `DRAFT_SCHEME` cards into Area 14's `Approve Queue` for human click-to-execute. |
+| **Universal Super-Tools** | 14 | `search_fulcrum_people` | Fuzzy search by name, business, district, sector, or **Journey milestone keyword** across Entrepreneurs, Guides, and SMEs. |
+| | 15 | `query_ventures_cohort` | Multi-dimensional slice filter (district, sector, stage, gender, social category, `quantum_range`, Udyam/GST/FSSAI/DPIIT/StartupTN, completion %, keyword) with aggregate capital breakdown. |
+| | 16 | `get_distress_and_suffering_index` | 0–100 composite distress score (`CRITICAL / ELEVATED / WATCH / HEALTHY`) across 7 real signals (`Feeling Stuck`, `>48h/96h` chat stall, no Guide, overdue actions, unreviewed docs, stalled Journey, `0` schemes). |
+| | 17 | `search_schemes_catalogue` | Full search across all 179+ active schemes surfacing curated `red_flags` and `panel_nuances_hidden_agenda` for Directorate advisory. |
+| | 18 | `match_market_opportunity` | **External Demand ↔ Internal Supply-Chain Matcher:** Scans 100% of venture profiles + Journey milestones + SMEs to find Direct Suppliers, Adjacent Capable Ventures, Internal B2B Buyers, missing export/supply licences, and matching SMEs (e.g., *"Global cashew export demand"*). |
+| | 19 | `find_ecosystem_synergies` | **High-LLM Peer, B2B & Guide Support Matcher:** Finds Proven Peer Mentors (founders who already cleared FSSAI/DPIIT/PMFME), complementary B2B suppliers/buyers, and Co-Guide/SME pairings. |
+| | 20 | `search_journey_and_outcomes` | Cross-platform search across all chronological Journey milestones (`loan`, `sanctioned`, `grant`, `revenue`, `lakh`, `crore`, `machinery`) + live Approved/Applied scheme winners & disclosed revenue leaders. |
+| | 21 | `get_quant_analytics_and_standouts` | **Quant Research Terminal:** Mean/median/p25/p75/p90 descriptive statistics, Guide/SME lift comparisons, 0–100 Standout Successes leaderboard, outliers, and compact PII-free Venture & Mentor quant tables. |
+
+### Hardened Personal PC Hermes Config (`~/.hermes/config.yaml`)
+```yaml
+mcp_servers:
+  fulcrum_readonly:
+    url: "https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes"
+    headers:
+      Authorization: "Bearer ${HERMES_READ_KEY}"
+    timeout: 60
+
+# Security hardening: disable shell, filesystem writes, and arbitrary browser execution
+disabled_tools:
+  - terminal
+  - execute_code
+  - file_write
+  - browser_navigate
+```
+> **30-Second Emergency Kill Switch:** Delete or rotate `HERMES_READ_KEY` in Cloudflare Dashboard (`Settings → Variables and secrets`). Every Hermes request immediately fails with `503 HERMES_NOT_CONFIGURED` or `401 INVALID_HERMES_KEY` without affecting any web user!
+
+---
+
+## 8. Area 15 — Grafana-Grade Analytics & Institutional Telemetry
+
+Built with zero heavy third-party charting bloat using precision custom SVG primitives ([GrafanaPrimitives.tsx](src/client/components/charts/GrafanaPrimitives.tsx)) fed by live aggregated Supabase queries ([telemetry.service.ts](src/worker/services/telemetry.service.ts)):
+
+- **6 Clickable Drill-Down 180° Threshold Semi-Gauges:**
+  1. `Guide Coverage %` *(target ≥85% → drills into Area 14 Matchmaker)*
+  2. `SME Coverage %` *(target ≥60% → drills into Area 4 Assignments)*
+  3. `Avg Readiness %` *(target ≥70% → drills into Area 14 Attention Triage)*
+  4. `Chat Resolution %` *(target ≥75% → drills into Area 14 Live Intervention)*
+  5. `NDA Compliance %` *(target ≥90% → drills into Area 8 Legal & NDA)*
+  6. `Scheme Adoption %` *(target ≥60% → drills into Area 14 Scheme Bottlenecks)*
+- **Interactive Multi-Series Time-Series Panel (`7D / 30D / 90D / All` + Auto-Refresh 30s + JSON Export + Print):** Switches live between *Journey by Role* (Entrepreneur / Guide / SME / Directorate), *Ventures & Chats* (Registrations / Opened / Resolved), and *Audit Velocity*.
+- **Operational & Governance Panels:** Entrepreneur Lifecycle Funnel (Active → Profile ≥60% → Guide → SME → Scheme Released → Submitted/Approved), Scheme Pipeline & Catalogue Depth (Central vs TN, Red Flags coverage), District Supply-vs-Demand Gap Bars, Mentor Caseload + **Median Mentor Response Latency (`Xh`)**, **Case Hub Execution Health** (open/overdue actions, vault docs, 1-on-1 sessions, `Feeling Stuck` alerts, pending SME referrals), Consultation SLA Aging (`<24h`, `24–48h`, `48–96h`, `>96h`), Account Lifecycle distribution, and live **IT/InfoSec Production Readiness Probes**.
+- **Strict Active-User Alignment Invariant:** Both Area 14 (`loadCoreSnapshot`) and Area 15 (`getGrafanaTelemetry`) scope relationships, open chats, scheme releases, Journey events, and `pending_nda` counts strictly to **active profiles & active NDA mentors**, guaranteeing zero ghost-drift when accounts are suspended, archived, resumed, or restored.
+
+---
+
+## 9. Chaos Engineering, 60-User Dynamic Simulation & Mobile QA Results
+
+### A. Automated Verification Suite (`8/8` Suites · `49/49` Tests Passing)
+
+| Test Suite | Tests | Verified Guarantees |
+|---|---:|---|
+| [scale-60user-chaos-hermes.test.ts](tests/chaos/scale-60user-chaos-hermes.test.ts) | 2 | **60-user dynamic Wave 1 → Wave 2 → Wave 3 value-drift proof**, full Hermes AI draft-queue execution, CSV formula neutralization, fault-injected Storage upload rollback & DB-first delete, `409` completed session lock, `403` Sole Admin signup block, and **100 concurrent Worker HTTP flood** (`0` `5xx`). |
+| [full-4role-chaos-simulation.test.ts](tests/chaos/full-4role-chaos-simulation.test.ts) | 10 | Full 4-role `ACT I–X`: onboarding, spoof defense, NDA gate, Co-Guide preservation, COI hard block, private notes/directives isolation, Sole Admin immunity, legal holds, split-brain rollbacks, 2-Admin race `409`, 6h nudge dedup, all 21 Hermes tools, and vault quotas. |
+| [security-regression.test.ts](tests/security/security-regression.test.ts) | 10 | Auth fail-closed checks, JWT tampering rejection, role escalation blocks, PII/scheme redaction, CORS lock. |
+| [hermes-mcp-security.test.ts](tests/security/hermes-mcp-security.test.ts) | 7 | `503` unconfigured, `401` missing/wrong key, `200` tools/list (`21` tools, `0` destructive verbs), `-32601` unknown write tool rejection. |
+| [scheme-matching-golden.test.ts](tests/unit/scheme-matching-golden.test.ts) | 9 | Deterministic 179-scheme scoring parity against legacy Streamlit ground truth. |
+| [consultation-thread.test.ts](tests/unit/consultation-thread.test.ts) | 5 | Bidirectional Messenger turn detection (`isAwaitingMyResponse`, proactive mentor check-ins, threaded timestamps). |
+| [worker-workflows.test.ts](tests/integration/worker-workflows.test.ts) | 4 | REST API error envelopes, health probe, route security middleware. |
+| [benchmark.test.ts](tests/performance/benchmark.test.ts) | 2 | **179-scheme evaluation (`50` runs): `p50 = 16ms`, `p95 = 23ms`** (`<50ms` SLA); **50 concurrent Worker HTTP requests in `~50ms`** with `0` errors. |
+
+### B. 60-User Dynamic Chaos Value-Drift Proof (Wave 1 → Wave 2 → Wave 3)
+
+Simulated **60 accounts** (`40` Aspirants across 6 TN districts + `10` Guides [9 NDA + 1 pending] + `10` SMEs [9 NDA + 1 pending] + `10` Schemes) against the real Worker domain services, Area 14 Hermes MCP, and Area 15 Grafana Telemetry:
+
+| Live Metric (Hermes + Area 15) | **Wave 1** *(Baseline)* | **Wave 2** *(+4 Added, -2 Suspended, -2 Archived, -1 Archived Guide, +1 NDA Guide, COI, Resolve, Delete Docs, Hermes Batch Approve)* | **Wave 3** *(Resume Suspended + Restore Archived)* |
+|---|---:|---:|---:|
+| Active Aspirants | `40` | `40` *(40+4-4)* | `41` → `42` |
+| Active NDA Guides / Pending NDAs | `9` / `2` | `9` / `1` *(archived Guide dropped; NDA Guide live)* | `9` / `1` |
+| Female / Male Aspirants | `16` / `24` | `14` / `26` | `15` → `16` Female |
+| Unassigned Guides (`Coverage %`) | `8` (`80%`) | `15` (`63%`) *(+4 new, +4 orphaned, -1 Hermes batch approve)* | `15` (`63%`) |
+| Open Chats / Stalled `>48h` | `18` / `6` | `13` / `0` *(4 ghost chats vanished, 1 resolved, 1 unblocked via Directorate Note; Mentor SLA intact)* | `14` / `1` *(preserved overdue chat cleanly back)* |
+| Active Schemes / Released Schemes | `10` / `10` | `11` / `8` *(+1 via Hermes `DRAFT_SCHEME`; -1 suspended, -1 withdrawn)* | `11` / `9` |
+| Private Case Vault PDFs | `6` | `4` *(2 removed cleanly from DB + Storage)* | `4` |
+| PII / Private Notes / Complaints Leaked | **`0`** | **`0`** *(Archived Guide & COI SME blocked; 2nd Admin double-approve `409`)* | **`0`** *(Invalid restore blocked `400`)* |
+
+### C. Real Mobile User-Agent QA (`iPhone 390×844` iOS Safari UA & `Android 360×800` Chrome UA)
+Audited all 11 core screens visually in headless Chrome under real mobile user agents and eliminated 8 mobile defects:
+- Fixed Landing navbar logo/theme-icon collision on `360px` Android and removed horizontal Framer Motion slide-in clipping (`overflow-x-clip` + vertical reveals).
+- Fixed asymmetric oval avatar pill in mobile header (`40×40px` symmetric circle + `40×40px` thumb buttons) and introduced clean non-truncated mobile header titles.
+- Upgraded Admin mobile bottom bar to **`Overview · Aspirants · Assign · Hermes · Telemetry`**.
+- Fixed Aspirant Hero title truncation, Journey Spine role badges/filter pills, Messenger preview timestamps & safe-area composer height, and Area 15 zero-truncation gauge cards (`tinyTouchCount: 8 → 0`).
+
+---
+
+## 10. DevOps, CI/CD & Production Operations
+
+| Operational Pillar | Implementation in FULCRUM 3.0 |
 |---|---|
-| `npm run dev` | Start Vite + Cloudflare Workers local dev server (`http://localhost:5173`) |
-| `npm run typecheck` | Strict TypeScript verification across Worker & Client |
-| `npm test` | Run all 47 Vitest tests (Golden 179-Scheme Parity, Security, Chaos Acts I–X, Benchmarks) |
-| `npm run build` | Production build (`dist/client` static assets + Worker SSR bundle) |
-| `node scripts/seed-sandbox-simulation.mjs --seed` | Seed 7 reversible `@sandbox.fulcrum.test` simulation accounts (`--cleanup` removes them) |
+| **CI/CD Auto-Deploy** | Pushing to `origin/main` triggers Cloudflare Workers Git Build (`npm ci` → `vite build` → `wrangler deploy`). Build artifacts bundle `dist/client` (static SPA) + `dist/fulcrum_3_version/index.js` (Worker SSR). Instant 1-click rollback to any prior deployment inside Cloudflare Dashboard → *Deployments*. |
+| **Environments** | `wrangler.jsonc` supports default production (`fulcrum-3-version`), `env.staging` (`staging.fulcrumindia.online`), and `env.production` (`app.fulcrumindia.online`) with independent cron triggers and optional Queue/RateLimit/Browser bindings. |
+| **Scheduled Cron Jobs** | Daily Cloudflare Cron (`0 3 * * *` UTC = 8:30 AM IST) runs automated mentor inactivity SLA scanning and escalations via `handleScheduledTrigger`. |
+| **Structured Observability** | `observability.enabled = true` in `wrangler.jsonc` streams JSON structured audit logs (`ts`, `level`, `module`, `action`, `requestId`) for logins, blocked signups, MCP tool calls, auth denials, and admin interventions — alongside immutable `activity_log` and `account_lifecycle_log` tables in Postgres. |
+| **Reversible Sandbox Testing** | `node scripts/seed-sandbox-simulation.mjs --seed` creates 7 realistic `@sandbox.fulcrum.test` accounts across all 4 roles for manual walkthroughs; `--cleanup` deletes 100% of them cleanly without touching real users. |
+| **Secret Hygiene & Rotation** | Rotate `HERMES_READ_KEY` every 90 days (update Cloudflare Secret + Hermes PC env var — zero downtime). Never commit `.dev.vars` (gitignored). |
 
-- [Hermes Personal Secure PC Setup Guide (ELI5)](HERMES_CONNECT_ELI5_GUIDE.md)
-- [Hermes Master Prompt Playbook (154+ Prompts & 1,080+ Matrix)](HERMES_PROMPT_PLAYBOOK.md)
-- [Architecture, Security & Operations Docs (`docs/`)](docs/ARCHITECTURE.md)
+### Local Commands Reference
+```powershell
+npm run dev          # Local Vite + Cloudflare Worker dev server (http://localhost:5173)
+npm run typecheck    # Strict TypeScript check (tsconfig.worker.json + tsconfig.client.json)
+npm test             # Run all 8 Vitest suites (49 tests: parity, security, chaos, 60-user sim, benchmarks)
+npm run build        # Build production Worker bundle + static React SPA (dist/client)
+```
+
+---
+
+## 11. FinOps Master Model — `1,000` to `1 Crore (10,000,000)` Users
+
+This FinOps model prices **every single infrastructure layer** — **Cloudflare Workers (compute + static SPA)**, **Storage Upload & Download ("Up & Down")**, **Supabase Database & Auth**, **Hermes AI LLM Tokens + Host**, and **Transactional Email** — from **1,000 users** all the way to **1 Crore (10,000,000) users**.
+
+### Pricing & Usage Assumptions *(Standard Published 2025–2026 Rates · INR shown @ ₹85/$1)*
+- **Cohort Mix:** ~80% Entrepreneurs, ~12% Guides, ~8% Domain SMEs · **20% DAU** · ~`250` API calls/user/month (`~50` API calls per active session day).
+- **Static SPA Assets (`dist/client`):** **`$0.00` unlimited bandwidth** on Cloudflare Workers Static Assets at every tier!
+- **Cloudflare Workers Paid:** `$5/mo` base (`10M` req + `30M` CPU ms included), then `$0.30 / 1M` req + `$0.02 / 1M` CPU ms.
+- **Storage "Up & Down" Economics (Critical Crossover at 100 GB!):**
+  - *Up to `10,000` users (`~55 GB` compressed storage, `~70 GB/mo` downloads):* Fits 100% inside **Supabase Pro's included `100 GB` storage + `250 GB` egress (`$0` overage!)** thanks to our browser WebP compression (`45 KB` avatars, `250 KB` scans) and `25 docs / 25 MB` venture cap.
+  - *At `1 Lakh` → `1 Crore` users:* Move `case-documents` & photos to **Cloudflare R2** (`$0.015/GB` storage, **`$0.00/GB` download egress forever**, `$4.50 / 1M` upload ops, `$0.36 / 1M` download ops). **Why?** At 1 Crore users (`~35 TB` docs & `~400 TB/mo` downloads), Supabase's `$0.09/GB` egress would cost **`$36,000/month`** in download bandwidth alone — **Cloudflare R2 cuts download bandwidth to `$0`!**
+- **Hermes AI Token Math (Exception-Only Architecture):**
+  - **Golden FinOps Rule:** PostgreSQL (free, instant SQL) filters the entire user base down to **only today's ~2% active exceptions** (*unassigned founders, chats stalled `>48h`, `Feeling Stuck` pulses, new schemes*). Hermes **NEVER** reads healthy/idle users!
+  - Priced on **DeepSeek V3.2** (`~$0.28 / 1M` uncached input, `~$0.028 / 1M` cached system prompt, `~$0.42 / 1M` output; `~1,500` tokens per exception dossier + draft). Past 10 Lakh users, deterministic SQL/Cron handles routine nudges and Hermes focuses on complex cases (~1.5% daily escalation rate).
+
+---
+
+### A. Workload & Storage Volume Scaling (`1,000` → `1 Crore` Users)
+
+| Scale Tier | Active DAU (~20%) | Worker API Calls / Mo | Postgres DB Size | Compressed File Storage (Photos + Vault) | Monthly File Downloads ("Down") | Daily Hermes AI Exceptions | Monthly LLM Tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **1,000 Users** | ~200 | ~0.25M | ~0.15 GB | ~5 GB | ~8 GB / mo | ~20 / day | ~1M tok / mo |
+| **10,000 Users** | ~2,000 | ~5M | ~1.2 GB | ~55 GB | ~70 GB / mo | ~200 / day | ~9M tok / mo |
+| **1,00,000 (1 Lakh)** | ~20,000 | ~40M | ~12 GB | ~500 GB | ~600 GB / mo | ~2,000 / day | ~90M tok / mo |
+| **10,00,000 (10 Lakh)** | ~2,00,000 | ~300M | ~110 GB | ~4.5 TB | ~5 TB / mo | ~18,000 / day | ~800M tok / mo |
+| **1,00,00,000 (1 Crore)** | ~20,00,000 | ~2.5 Billion | ~1.1 TB | ~35 TB | ~45 TB / mo | ~1,50,000 / day* | ~6B tok / mo |
+
+*\*At 1 Crore scale, deterministic SQL/Cloudflare Cron absorbs routine 48h reminders and basic matching; Hermes handles complex escalations, B2B synergies, policy briefings, and District Lead reports.*
+
+---
+
+### B. Complete Monthly & Daily Cost Breakdown (`1,000` → `1 Crore` Users)
+
+*(Optimized production architecture using R2 zero-egress past 100 GB and custom Edge JWT Auth past 1 Lakh MAU to avoid per-MAU SaaS billing cliffs.)*
+
+| Cost Component | **1,000 Users** *(Launch)* | **10,000 Users** *(Statewide)* | **1,00,000 (1 Lakh)** *(Multi-State)* | **10,00,000 (10 Lakh)** *(National)* | **1,00,00,000 (1 Crore)** *(Population Scale)* |
+|---|---:|---:|---:|---:|---:|
+| **Cloudflare Workers Compute** *(API + Cron + SPA `$0`)* | `$5` *(or `$0` Free)* | `$5` | `$18` | `$120` | `$950` |
+| **Storage Up + Down** *(Supabase ≤10k → **Cloudflare R2** ≥1L, `$0` egress)* | `$0` *(in SB Pro)* | `$0` *(in SB Pro)* | `$8` *(500 GB R2)* | `$72` *(4.5 TB R2)* | `$560` *(35 TB R2 + ops)* |
+| **Database + Auth** *(Supabase Pro → Compute/Replicas → Sharded Postgres + Edge JWT)* | `$25` *(SB Pro)* | `$25` *(SB Pro)* | `$140` *(SB Pro + Large)* | `$1,050` *(4XL + Replica + Edge Auth)* | `$8,500` *(Sharded Citus/PG + Replicas + Edge Auth)* |
+| **Hermes Host** *(Laptop `$0` → Cloud Containers)* | `$0` *(Your PC)* | `$0 – $5` *(PC / Cloud)* | `$20` *(Containers)* | `$120` *(Auto-scaled)* | `$600` *(Regional Fleet)* |
+| **Hermes LLM Tokens** *(DeepSeek V3.2 Exception-Only + Caching)* | `~$0.50` | `~$4` | `~$35` | `~$310` | `~$2,100` |
+| **Transactional Email** *(Resend → AWS SES @ `$0.10/1k`)* | `$0` *(Resend Free)* | `$0 – $20` | `$20` *(Resend Pro)* | `$80` *(AWS SES)* | `$600` *(AWS SES)* |
+| **TOTAL / MONTH (USD)** | **`$30.50 / mo`** | **`$34 – $59 / mo`** | **`~$241 / mo`** | **`~$1,752 / mo`** | **`~$13,310 / mo`** |
+| **TOTAL / MONTH (INR @ ₹85)** | **`~₹2,590 / mo`** | **`~₹2,890 – ₹5,015 / mo`** | **`~₹20,485 / mo`** | **`~₹1.49 Lakh / mo`** | **`~₹11.31 Lakh / mo`** |
+| **TOTAL / DAY (INR)** | **`~₹86 / day`** | **`~₹96 – ₹167 / day`** | **`~₹683 / day`** | **`~₹4,965 / day`** | **`~₹37,710 / day`** |
+| **COST PER USER / MONTH** | **`₹2.59`** | **`₹0.29 – ₹0.50`** | **`₹0.20`** | **`₹0.15`** | **`₹0.11`** |
+
+> **Important SaaS Trap Warning (10 Lakh – 1 Crore Users):**
+> 1. **Download Bandwidth Trap:** Staying on Supabase Storage (`$0.09/GB` egress) instead of migrating `case-documents` to **Cloudflare R2 (`$0.00/GB` egress)** at 1 Crore scale (`45 TB/mo` downloads) would add **`+$4,050/mo`** (and at heavy `400 TB/mo` downloads, **`+$36,000/mo`**) in pure egress fees!
+> 2. **Per-MAU Auth Tax Trap:** Staying on managed Supabase Auth past 100k MAU (`$0.00325 / MAU`) costs `+$2,925/mo` at 10 Lakh users and **`+$32,175/mo` at 1 Crore users** — switching to **self-issued Ed25519 JWTs on Cloudflare Workers + Postgres `users` table + AWS SES OTP** eliminates that `$32k/mo` SaaS tax completely!
+
+---
+
+### C. Engineering Upgrade Roadmap by Scale Tier (Exact Inflection Points)
+
+| Crossing Point | What Hits Its Limit First | Exact Engineering Upgrade Required |
+|---|---|---|
+| **`1,000` Users** *(Today)* | Nothing — current deployed codebase handles this with `>95%` headroom. | Keep `wrangler.jsonc` `keep_vars: true`, lock your 4 Cloudflare Secrets, run Hermes from your personal PC (`$0` host). |
+| **`2,000 – 10,000` Users** | (1) Supabase PostgREST default 1,000-row query cap; (2) Personal laptop sleeps when lid closes. | Run [migrations/014_hermes_action_queue.sql](migrations/014_hermes_action_queue.sql); switch `hermes.service.ts` & `telemetry.service.ts` to paginated SQL views/RPCs; optionally move Hermes to a `$5/mo` always-on Cloudflare Container / Fly.io instance. |
+| **`10,000 – 1,00,000` (1 Lakh) Users** | (1) Supabase Storage hits `100 GB` / `250 GB` egress cap; (2) Single Admin shouldn't manually click 500+ routine alerts/day. | Migrate `case-documents` & photos to **Cloudflare R2** (`$0` egress); upgrade Supabase to Large Compute + Supavisor pooling; delegate local approvals to **District Lead Guides** while Sole Admin runs policy & exception escalations. |
+| **`1,00,000 – 10,00,000` (10 Lakh) Users** | (1) Managed Auth per-MAU pricing (`$3k/mo`); (2) Synchronous Worker writes under traffic spikes; (3) Large unpartitioned `journey_events` / `activity_log`. | Introduce **Cloudflare Queues** + **Cloudflare Hyperdrive** connection pooling; partition `journey_events` & `activity_log` by month + add Postgres Read Replica for Area 15 Telemetry & Hermes reads; migrate Auth to custom Edge JWT + AWS SES. |
+| **`10,00,000 – 1,00,00,000` (1 Crore) Users** | Single primary PostgreSQL write ceiling + single-region latency + national admin triage volume. | Shard PostgreSQL by `state / district` (Citus or Aurora/AlloyDB regional clusters), run **Cloudflare Cron** for deterministic auto-nudges & basic matches, run regional Hermes Agent fleets feeding State & National Directorate dashboards, and enable Cloudflare Enterprise WAF + DDoS rules. |
+
+---
+
+*Built, security-audited, chaos-tested (`49/49` passing), and mobile-verified for grassroots entrepreneurs across India.*
