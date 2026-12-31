@@ -7,7 +7,7 @@
 // =============================================================================
 
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -137,6 +137,8 @@ export function AdminAnalyticsPage() {
   const { data, isLoading, isFetching, refetch } = useQuery<TelemetryPayload>({
     queryKey: ["admin", "telemetry", range],
     queryFn: () => api.get<TelemetryPayload>(`/hermes/telemetry?range=${range}`),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
     refetchInterval: autoRefresh ? 30_000 : false,
   });
 
@@ -178,14 +180,14 @@ export function AdminAnalyticsPage() {
   const timeChartSeries =
     timeMode === "journey"
       ? [
-          { key: "journey_aspirant", label: "Entrepreneur", color: "#6366F1" },
+          { key: "journey_aspirant", label: "Entrepreneur", color: "#4F46E5" },
           { key: "journey_guide", label: "Guide", color: "#10B981" },
           { key: "journey_sme", label: "Domain SME", color: "#F59E0B" },
-          { key: "journey_admin", label: "Directorate", color: "#8B5CF6" },
+          { key: "journey_admin", label: "Directorate", color: "#E11D48" },
         ]
       : timeMode === "growth"
         ? [
-            { key: "registrations", label: "New Ventures", color: "#6366F1" },
+            { key: "registrations", label: "New Ventures", color: "#4F46E5" },
             { key: "consultations_opened", label: "Chats Opened", color: "#F59E0B" },
             { key: "consultations_resolved", label: "Chats Resolved", color: "#10B981" },
           ]
@@ -207,92 +209,74 @@ export function AdminAnalyticsPage() {
 
   const passCount = data.it_telemetry.production_readiness.filter((r) => r.status === "pass").length;
 
+  const timeSeriesTotal = timeChartData.reduce(
+    (sum, row) => {
+      const vals = row.values as Record<string, number>;
+      return sum + timeChartSeries.reduce((sSum, s) => sSum + (vals[s.key] || 0), 0);
+    },
+    0
+  );
+  const latencyLabel =
+    data.query_latency_ms >= 1000
+      ? `${(data.query_latency_ms / 1000).toFixed(1)}s`
+      : `${data.query_latency_ms}ms`;
+
   return (
-    <div className="space-y-5">
-      {/* ── Grafana-Style Executive Telemetry Command Bar ── */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#0B0F19] p-5 text-white">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-75"
-          style={{
-            background:
-              "radial-gradient(ellipse 60% 90% at 5% 0%, rgba(16,185,129,0.22), transparent), radial-gradient(ellipse 55% 80% at 95% 100%, rgba(99,102,241,0.28), transparent)",
-          }}
-        />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                LIVE TELEMETRY · {data.query_latency_ms}ms DB RTT
-              </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                Updated {new Date(data.generated_at).toLocaleTimeString()}
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
-              <Activity className="h-5 w-5 text-emerald-400" />
-              Area 15 · Analytics &amp; Institutional Telemetry
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-300">
-              Grafana-grade business funnels, mentor supply-vs-demand analytics, consultation SLA aging, and IT readiness checks.
-            </p>
+    <div className="space-y-4">
+      {/* ── Compact Single-Row Executive Command Toolbar (Zero duplicate title; keeps gauges & chart above the fold) ── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-300">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            Live · {latencyLabel}
+          </span>
+          <span className="text-muted-foreground">
+            Updated {new Date(data.generated_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+          </span>
+          {isFetching && (
+            <span className="text-[11px] font-semibold text-primary">Refreshing…</span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Touch-Friendly Time Range Pills */}
+          <div className="inline-flex rounded-xl border border-border bg-muted/50 p-0.5">
+            {(["7d", "30d", "90d", "all"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`min-h-[30px] rounded-lg px-3 py-1 font-mono text-[11px] font-bold uppercase transition-colors cursor-pointer ${
+                  range === r ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {r === "all" ? "All Time" : r.toUpperCase()}
+              </button>
+            ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Time Range Pills */}
-            <div className="inline-flex rounded-xl border border-white/15 bg-white/[0.06] p-1">
-              {(["7d", "30d", "90d", "all"] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRange(r)}
-                  className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-colors cursor-pointer ${
-                    range === r ? "bg-indigo-500 text-white" : "text-slate-300 hover:text-white"
-                  }`}
-                >
-                  {r === "all" ? "ALL" : r.toUpperCase()}
-                </button>
-              ))}
-            </div>
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+              autoRefresh
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border-border bg-background text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            {autoRefresh ? "Auto 30s" : "Auto-refresh"}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-[11px] font-bold cursor-pointer transition-colors ${
-                autoRefresh
-                  ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200"
-                  : "border-white/15 bg-white/[0.06] text-slate-300 hover:bg-white/10"
-              }`}
-            >
-              <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} />
-              {autoRefresh ? "AUTO 30s" : "AUTO OFF"}
-            </button>
-
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
-              onClick={() => void refetch()}
-            >
-              Refresh
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
-              onClick={handleExportSnapshot}
-            >
-              <Download className="h-3.5 w-3.5" /> JSON
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
-              onClick={() => window.print()}
-            >
-              <Printer className="h-3.5 w-3.5" /> Print
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Refresh
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportSnapshot}>
+            <Download className="h-3.5 w-3.5" /> Export
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => window.print()}>
+            <Printer className="h-3.5 w-3.5" /> Print
+          </Button>
         </div>
       </div>
 
@@ -344,8 +328,8 @@ export function AdminAnalyticsPage() {
 
       {/* ── Row 2: Main Grafana Time-Series Activity Panel ── */}
       <GrafanaPanel
-        title="Platform Activity & Growth Time-Series"
-        subtitle={`Real chronological buckets across ${range === "all" ? "full institutional history" : `last ${range.toUpperCase()}`}`}
+        title="Platform Activity & Growth"
+        subtitle={`Chronological breakdown across ${range === "all" ? "full institutional history" : `last ${range.toUpperCase()}`}`}
         accent="bg-indigo-500"
         actions={
           <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
@@ -370,11 +354,33 @@ export function AdminAnalyticsPage() {
           </div>
         }
       >
-        <MultiSeriesTimeChart
-          data={timeChartData}
-          series={timeChartSeries}
-          mode={timeMode === "journey" ? "stacked-bar" : "area-line"}
-        />
+        {timeSeriesTotal === 0 && range !== "all" ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 py-10 px-4 text-center">
+            <Activity className="mb-2 h-6 w-6 text-muted-foreground" />
+            <p className="text-xs font-bold text-foreground">
+              No {timeMode === "journey" ? "Journey milestones" : timeMode === "growth" ? "new ventures or chats" : "audit events"} recorded in the last {range.toUpperCase()}
+            </p>
+            <p className="mt-1 max-w-md text-[11px] text-muted-foreground">
+              Expand the time window to view full historical institutional activity.
+            </p>
+            <div className="mt-3 flex gap-2">
+              {range !== "90d" && (
+                <Button size="sm" variant="outline" onClick={() => setRange("90d")}>
+                  Try Last 90D
+                </Button>
+              )}
+              <Button size="sm" variant="primary" onClick={() => setRange("all")}>
+                View All Time
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <MultiSeriesTimeChart
+            data={timeChartData}
+            series={timeChartSeries}
+            mode={timeMode === "journey" ? "stacked-bar" : "area-line"}
+          />
+        )}
       </GrafanaPanel>
 
       {/* ── Row 3: Business Analyst Funnels & Scheme Pipeline ── */}

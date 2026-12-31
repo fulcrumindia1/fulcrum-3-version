@@ -54,12 +54,14 @@ export function SemiGaugeCard({
   sublabel,
   goodThreshold = 75,
   warnThreshold = 45,
+  showTarget = true,
 }: {
   label: string;
   value: number;
   sublabel: string;
   goodThreshold?: number;
   warnThreshold?: number;
+  showTarget?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)));
   const r = 42;
@@ -106,7 +108,12 @@ export function SemiGaugeCard({
           {clamped}%
         </div>
       </div>
-      <div className="mt-1.5 text-[11px] text-muted-foreground truncate max-w-full">{sublabel}</div>
+      <div className="mt-1.5 text-[11px] font-medium text-muted-foreground truncate max-w-full">{sublabel}</div>
+      {showTarget && (
+        <div className="mt-0.5 text-[10px] font-mono text-muted-foreground/75">
+          Target ≥{goodThreshold}%
+        </div>
+      )}
     </div>
   );
 }

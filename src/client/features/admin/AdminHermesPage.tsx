@@ -549,9 +549,9 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
   const counts = statusData?.overview.counts;
 
   return (
-    <div className="space-y-6">
-      {/* ── Hero Banner ── */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#0B0F19] p-6 text-white">
+    <div className="space-y-4">
+      {/* ── Compact Executive KPI & Control Strip (Zero duplicate title; puts Triage/Matchmaker above the fold) ── */}
+      <div className="relative overflow-hidden rounded-2xl bg-[#0B0F19] px-5 py-4 text-white">
         <div
           className="pointer-events-none absolute inset-0 opacity-70"
           style={{
@@ -559,31 +559,24 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
               "radial-gradient(ellipse 65% 85% at 8% 0%, rgba(99,102,241,0.32), transparent), radial-gradient(ellipse 50% 80% at 92% 100%, rgba(16,185,129,0.20), transparent)",
           }}
         />
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <Badge variant="brand" className="bg-indigo-500/20 text-indigo-200 ring-indigo-400/30">
-                <Sparkles className="mr-1 h-3 w-3" /> Area 14 · Hermes AI Intelligence
-              </Badge>
-              <Badge
-                variant={statusData?.hermes_read_key_configured ? "success" : "warning"}
-                className={
-                  statusData?.hermes_read_key_configured
-                    ? "bg-emerald-500/20 text-emerald-200 ring-emerald-400/30"
-                    : "bg-amber-500/20 text-amber-200 ring-amber-400/30"
-                }
-              >
-                {statusData?.hermes_read_key_configured
-                  ? "Read-Only MCP Key Active"
-                  : "MCP Key Not Set Yet (Dashboard Still Live)"}
-              </Badge>
-            </div>
-            <h2 className="text-2xl font-black tracking-tight">Institutional Intelligence &amp; Matchmaking Hub</h2>
-            <p className="mt-1 text-xs text-slate-300 leading-relaxed">
-              Live venture triage, evidence-backed Guide/SME matching with Human-in-the-Loop approval, monthly
-              Directorate reports, sanitized JSON/CSV snapshots, and a strictly read-only MCP doorway for your
-              Personal Secure Computer&apos;s Hermes Agent.
-            </p>
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={statusData?.hermes_read_key_configured ? "success" : "warning"}
+              className={
+                statusData?.hermes_read_key_configured
+                  ? "bg-emerald-500/20 text-emerald-200 ring-emerald-400/30"
+                  : "bg-amber-500/20 text-amber-200 ring-amber-400/30"
+              }
+            >
+              <Sparkles className="mr-1 h-3 w-3" />
+              {statusData?.hermes_read_key_configured
+                ? "Read-Only MCP Key Active"
+                : "MCP Key Not Set Yet (Dashboard Still Live)"}
+            </Badge>
+            <span className="text-xs text-slate-300">
+              Live triage, evidence-backed Guide/SME matchmaking, and read-only Personal PC MCP doorway.
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/admin/analytics">
@@ -592,7 +585,7 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
                 variant="outline"
                 className="border-emerald-400/30 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
               >
-                <Activity className="h-3.5 w-3.5" /> Area 15: Grafana Telemetry
+                <Activity className="h-3.5 w-3.5" /> Analytics &amp; Telemetry
               </Button>
             </Link>
             <Button
@@ -601,13 +594,13 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
               className="border-white/20 bg-white/10 text-white hover:bg-white/20"
               onClick={() => void handleRefreshAll()}
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh Live Data
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </Button>
           </div>
         </div>
 
         {/* Live Data Freshness Strip */}
-        <div className="relative z-10 mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="relative z-10 mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Active Ventures</div>
             <div className="mt-0.5 text-xl font-black">{counts?.active_aspirants ?? "—"}</div>
