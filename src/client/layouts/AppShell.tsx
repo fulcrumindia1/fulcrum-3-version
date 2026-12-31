@@ -524,10 +524,10 @@ export function AppShell() {
               <h1 className="truncate text-[15px] font-black tracking-tight text-foreground sm:hidden">
                 {currentMobileTitle}
               </h1>
-              <h1 className="hidden sm:block truncate text-lg font-black tracking-tight text-foreground">
+              <h1 className="hidden sm:block truncate text-base lg:text-lg font-black tracking-tight text-foreground">
                 {currentTitle}
               </h1>
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+              <span className="hidden xl:inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
                 <span className={cn("h-1.5 w-1.5 rounded-full", WORKSPACE_META[activeWorkspace].color)} />
                 {WORKSPACE_META[activeWorkspace].label}
               </span>
@@ -535,18 +535,18 @@ export function AppShell() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            {/* Mobile & narrow-tablet quick search button (opens drawer with search field visible!) */}
+            {/* Mobile & tablet quick search button (opens drawer with search field visible!) */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors md:hidden cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors lg:hidden cursor-pointer"
               aria-label="Open search and navigation"
               title="Search & Menu"
             >
               <Search className="h-4 w-4" />
             </button>
 
-            <form onSubmit={handleGlobalSearch} className="relative hidden md:block">
+            <form onSubmit={handleGlobalSearch} className="relative hidden lg:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 ref={searchInputRef}
