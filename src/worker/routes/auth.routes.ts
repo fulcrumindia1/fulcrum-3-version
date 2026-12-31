@@ -18,6 +18,7 @@ import {
   applyAuthRateLimit,
   buildVerifiedActor,
   extractBearerToken,
+  getSoleAdminEmail,
   requireAuth,
   requireSoleAdmin,
   verifyTurnstileIfEnabled,
@@ -107,6 +108,12 @@ authRoutes.post("/signup", applyAuthRateLimit, async (c) => {
   const admin = createAdminClient(c.env);
   const email = body.email.toLowerCase();
 
+  // Security invariant: public aspirant signup can NEVER target or mutate the Sole Admin email
+  if (email === getSoleAdminEmail(c.env)) {
+    logAudit("warn", "auth", "signup_blocked_sole_admin_email", { email });
+    throw new AppError(403, "SOLE_ADMIN_EMAIL_RESERVED", "This institutional address cannot be registered via public signup.");
+  }
+
   const { data, error } = await pub.auth.signUp({
     email,
     password: body.password,
@@ -125,10 +132,35 @@ authRoutes.post("/signup", applyAuthRateLimit, async (c) => {
     throw new AppError(400, "SIGNUP_FAILED", error?.message || "Could not create account.");
   }
 
-  // Ensure profile, journey, relationship, and base aspirant role exist idempotently
-  const nowIso = new Date().toISOString();
-  await admin.from("profiles").upsert(
-    {
+  // Anti-overwrite & anti-enumeration guard:
+  // When Supabase email confirmation is enabled, signing up with an already-registered email
+  // returns a synthetic user with `identities: []` and no session. NEVER overwrite existing
+  // profiles/roles (especially Guides, SMEs, or Admins) with service-role upsert!
+  const isDuplicateAuthStub = Array.isArray(data.user.identities) && data.user.identities.length === 0;
+  if (isDuplicateAuthStub) {
+    logAudit("warn", "auth", "signup_duplicate_email_ignored", { email });
+    return ok(
+      c,
+      {
+        email,
+        email_confirmation_required: true,
+        message: "Registration received. Please check your email for verification instructions.",
+      },
+      undefined,
+      201
+    );
+  }
+
+  const { data: existingProf } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  if (!existingProf) {
+    // Initialize profile, journey, relationship, and base aspirant role ONLY for genuinely new users
+    const nowIso = new Date().toISOString();
+    await admin.from("profiles").insert({
       id: data.user.id,
       email,
       full_name: body.full_name,
@@ -144,21 +176,20 @@ authRoutes.post("/signup", applyAuthRateLimit, async (c) => {
         demographics: { district: body.district, state: body.state || "Tamil Nadu" },
       },
       updated_at: nowIso,
-    },
-    { onConflict: "id" }
-  );
+    });
 
-  await Promise.all([
-    admin.from("user_roles").upsert(
-      { user_id: data.user.id, role: "aspirant", status: "active", granted_at: nowIso, activated_at: nowIso, updated_at: nowIso },
-      { onConflict: "user_id,role" }
-    ),
-    admin.from("journeys").upsert(
-      { aspirant_id: data.user.id, title: `${body.full_name}'s Enterprise Journey`, business_type: "Entrepreneurship", stage: "idea", status: "active" },
-      { onConflict: "aspirant_id" }
-    ),
-    admin.from("relationships").upsert({ aspirant_id: data.user.id, status: "active" }, { onConflict: "aspirant_id" }),
-  ]);
+    await Promise.all([
+      admin.from("user_roles").upsert(
+        { user_id: data.user.id, role: "aspirant", status: "active", granted_at: nowIso, activated_at: nowIso, updated_at: nowIso },
+        { onConflict: "user_id,role" }
+      ),
+      admin.from("journeys").upsert(
+        { aspirant_id: data.user.id, title: `${body.full_name}'s Enterprise Journey`, business_type: "Entrepreneurship", stage: "idea", status: "active" },
+        { onConflict: "aspirant_id" }
+      ),
+      admin.from("relationships").upsert({ aspirant_id: data.user.id, status: "active" }, { onConflict: "aspirant_id" }),
+    ]);
+  }
 
   if (data.session) {
     setSessionCookies(c, c.env, data.session.access_token, data.session.refresh_token);
@@ -246,7 +277,8 @@ authRoutes.post("/password-recovery", applyAuthRateLimit, async (c) => {
     if (msg.includes("rate limit") || msg.includes("429")) {
       throw new AppError(429, "EMAIL_RATE_LIMITED", "Too many password reset requests. Please wait before trying again.");
     }
-    throw new AppError(400, "RECOVERY_FAILED", error.message);
+    // Anti-enumeration: never reveal whether an email exists in Supabase Auth
+    logAudit("warn", "auth", "password_recovery_suppressed_error", { reason: error.message.slice(0, 120) });
   }
   return ok(c, { sent: true, message: "If an account exists for that email, a password reset link has been dispatched." });
 });

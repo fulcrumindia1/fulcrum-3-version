@@ -237,7 +237,7 @@ export async function loadCoreSnapshot(adminClient: SupabaseClient) {
     (p) => !p.account_status || p.account_status === "ACTIVE"
   );
   const roleGrants = (rolesRes.data || []) as Array<{ user_id: string; role: string; status: string }>;
-  const relationships = (relsRes.data || []) as Array<{
+  const rawRelationships = (relsRes.data || []) as Array<{
     aspirant_id: string;
     guide_id: string | null;
     guide_ids: string[] | null;
@@ -245,13 +245,11 @@ export async function loadCoreSnapshot(adminClient: SupabaseClient) {
     sme_ids: string[] | null;
     status: string;
   }>;
-  const tickets = (ticketsRes.data || []) as Array<Record<string, unknown>>;
-  const releases = (releasesRes.data || []) as Array<Record<string, unknown>>;
-  const events = (eventsRes.data || []) as Array<Record<string, unknown>>;
-  const inactivityLogs = (inactivityRes.data || []) as Array<Record<string, unknown>>;
+  const rawTickets = (ticketsRes.data || []) as Array<Record<string, unknown>>;
+  const rawReleases = (releasesRes.data || []) as Array<Record<string, unknown>>;
+  const rawEvents = (eventsRes.data || []) as Array<Record<string, unknown>>;
+  const rawInactivityLogs = (inactivityRes.data || []) as Array<Record<string, unknown>>;
   const conflicts = (conflictsRes.data || []) as Array<{ sme_id: string; aspirant_id: string; has_conflict: boolean; status: string }>;
-
-  const relByAsp = new Map(relationships.map((r) => [r.aspirant_id, r]));
 
   const hasActiveGrant = (uid: string, role: "aspirant" | "guide" | "sme", baseRole: string) => {
     const grant = roleGrants.find((g) => g.user_id === uid && g.role === role);
@@ -262,6 +260,35 @@ export async function loadCoreSnapshot(adminClient: SupabaseClient) {
   const aspirants = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "aspirant", p.role));
   const guides = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "guide", p.role));
   const smes = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "sme", p.role));
+
+  // Scope operational metrics strictly to ACTIVE users so suspended/archived accounts
+  // never produce ghost open chats, ghost caseloads, or inflated scheme adoption counts.
+  const activeAspIds = new Set(aspirants.map((a) => a.id));
+  const activeGuideIds = new Set(guides.map((g) => g.id));
+  const activeSmeIds = new Set(smes.map((s) => s.id));
+
+  const relationships = rawRelationships
+    .filter((r) => activeAspIds.has(r.aspirant_id))
+    .map((r) => {
+      const { guideIds, smeIds } = getAssignedIds(r);
+      const liveGuides = guideIds.filter((id) => activeGuideIds.has(id));
+      const liveSmes = smeIds.filter((id) => activeSmeIds.has(id));
+      return {
+        ...r,
+        guide_id: liveGuides[0] ?? null,
+        guide_ids: liveGuides,
+        sme_id: liveSmes[0] ?? null,
+        sme_ids: liveSmes,
+      };
+    });
+
+  const relByAsp = new Map(relationships.map((r) => [r.aspirant_id, r]));
+  const tickets = rawTickets.filter((t) => !t.aspirant_id || activeAspIds.has(String(t.aspirant_id)));
+  const releases = rawReleases.filter((r) => !r.aspirant_id || activeAspIds.has(String(r.aspirant_id)));
+  const events = rawEvents.filter((e) => !e.aspirant_id || activeAspIds.has(String(e.aspirant_id)));
+  const inactivityLogs = rawInactivityLogs.filter(
+    (l) => !l.aspirant_id || activeAspIds.has(String(l.aspirant_id))
+  );
 
   return {
     dataAsOf: new Date().toISOString(),
@@ -1001,8 +1028,15 @@ function toCsv(rows: Array<Record<string, unknown>>): string {
   const headers = Object.keys(rows[0]);
   const esc = (v: unknown) => {
     if (v === null || v === undefined) return "";
-    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
-    return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    // OWASP CSV Formula Injection Defense: neutralize spreadsheet formulas (=, +, -, @, TAB, CR)
+    // on any non-numeric cell so Excel/LibreOffice/Sheets cannot execute attacker-supplied payloads.
+    if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
+    return s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")
+      ? `"${s.replace(/"/g, '""')}"`
+      : s;
   };
   return [headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join("\n");
 }

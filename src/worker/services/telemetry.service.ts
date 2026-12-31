@@ -153,7 +153,7 @@ export async function getGrafanaTelemetry(
 
   const allProfiles = (profilesRes.data || []) as Array<ProfileRow & { legal_hold?: boolean }>;
   const roleGrants = (rolesRes.data || []) as Array<{ user_id: string; role: string; status: string }>;
-  const relationships = (relsRes.data || []) as Array<{
+  const rawRelationships = (relsRes.data || []) as Array<{
     aspirant_id: string;
     guide_id: string | null;
     guide_ids: string[] | null;
@@ -162,10 +162,10 @@ export async function getGrafanaTelemetry(
     status: string;
   }>;
   const allTickets = (ticketsRes.data || []) as Array<Record<string, unknown>>;
-  const consultationTickets = allTickets.filter((t) => t.request_type !== "mentor_admin_query");
+  const rawConsultationTickets = allTickets.filter((t) => t.request_type !== "mentor_admin_query");
   const directiveTickets = allTickets.filter((t) => t.request_type === "mentor_admin_query");
-  const releases = (releasesRes.data || []) as Array<Record<string, unknown>>;
-  const events = (eventsRes.data || []) as Array<Record<string, unknown>>;
+  const rawReleases = (releasesRes.data || []) as Array<Record<string, unknown>>;
+  const rawEvents = (eventsRes.data || []) as Array<Record<string, unknown>>;
   const inactivityLogs = (inactivityRes.data || []) as Array<Record<string, unknown>>;
   const conflicts = (conflictsRes.data || []) as Array<{ has_conflict: boolean; status: string }>;
   const schemes = (schemesRes.data || []) as Array<Pick<SchemeRow, "id" | "category_type" | "state_scope" | "is_active" | "red_flags" | "hidden_agenda">>;
@@ -175,7 +175,7 @@ export async function getGrafanaTelemetry(
   const activeProfiles = allProfiles.filter(
     (p) => p.is_active !== false && (!p.account_status || p.account_status === "ACTIVE")
   );
-  const relByAsp = new Map(relationships.map((r) => [r.aspirant_id, r]));
+  const activeProfileIds = new Set(activeProfiles.map((p) => p.id));
 
   const hasActiveGrant = (uid: string, role: "aspirant" | "guide" | "sme", baseRole: string) => {
     const grant = roleGrants.find((g) => g.user_id === uid && g.role === role);
@@ -186,6 +186,32 @@ export async function getGrafanaTelemetry(
   const aspirants = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "aspirant", p.role));
   const guides = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "guide", p.role));
   const smes = activeProfiles.filter((p) => p.role !== "admin" && hasActiveGrant(p.id, "sme", p.role));
+
+  // Align strictly with active users so suspended/archived accounts never skew Area 15 gauges
+  const activeAspIds = new Set(aspirants.map((a) => a.id));
+  const activeGuideIds = new Set(guides.map((g) => g.id));
+  const activeSmeIds = new Set(smes.map((s) => s.id));
+
+  const relationships = rawRelationships
+    .filter((r) => activeAspIds.has(r.aspirant_id))
+    .map((r) => {
+      const { guideIds, smeIds } = getAssignedIds(r);
+      const liveGuides = guideIds.filter((id) => activeGuideIds.has(id));
+      const liveSmes = smeIds.filter((id) => activeSmeIds.has(id));
+      return {
+        ...r,
+        guide_id: liveGuides[0] ?? null,
+        guide_ids: liveGuides,
+        sme_id: liveSmes[0] ?? null,
+        sme_ids: liveSmes,
+      };
+    });
+  const relByAsp = new Map(relationships.map((r) => [r.aspirant_id, r]));
+  const consultationTickets = rawConsultationTickets.filter(
+    (t) => !t.aspirant_id || activeAspIds.has(String(t.aspirant_id))
+  );
+  const releases = rawReleases.filter((r) => !r.aspirant_id || activeAspIds.has(String(r.aspirant_id)));
+  const events = rawEvents.filter((e) => !e.aspirant_id || activeAspIds.has(String(e.aspirant_id)));
 
   // ── 1. Profile Readiness Histogram & Executive Gauges ──
   const readinessBuckets = [
@@ -251,8 +277,12 @@ export async function getGrafanaTelemetry(
 
   const totalAsp = aspirants.length;
   const resolvedConsults = consultationTickets.filter((t) => t.status === "RESOLVED").length;
-  const activeRoleGrantsCount = roleGrants.filter((g) => g.status === "active").length;
-  const pendingNdaCount = roleGrants.filter((g) => g.status === "pending_nda").length;
+  const activeRoleGrantsCount = roleGrants.filter(
+    (g) => activeProfileIds.has(g.user_id) && g.status === "active"
+  ).length;
+  const pendingNdaCount = roleGrants.filter(
+    (g) => activeProfileIds.has(g.user_id) && g.status === "pending_nda"
+  ).length;
   const ndaDenominator = activeRoleGrantsCount + pendingNdaCount;
 
   const gauges = {

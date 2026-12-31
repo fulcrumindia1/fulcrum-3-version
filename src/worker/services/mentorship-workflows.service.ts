@@ -512,7 +512,13 @@ export async function uploadCaseDocument(
   };
 
   bundle.documents.unshift(doc);
-  await writeWorkflowBundle(adminClient, aspirantId, profileData, bundle);
+  try {
+    await writeWorkflowBundle(adminClient, aspirantId, profileData, bundle);
+  } catch (err) {
+    // Chaos / Rollback guard: clean up uploaded storage blob if DB metadata commit fails
+    await adminClient.storage.from(CASE_DOCUMENTS_BUCKET).remove([storagePath]).catch(() => undefined);
+    throw err;
+  }
   return doc;
 }
 
@@ -595,9 +601,10 @@ export async function deleteCaseDocument(
     throw new AppError(403, "FORBIDDEN", "Only the uploader, owning entrepreneur, or Admin can delete this document.");
   }
 
-  await adminClient.storage.from(CASE_DOCUMENTS_BUCKET).remove([doc.storage_path]).catch(() => undefined);
+  // Persist DB removal FIRST so a transient DB fault never leaves live metadata pointing to a deleted blob
   bundle.documents = bundle.documents.filter((d) => d.id !== docId);
   await writeWorkflowBundle(adminClient, aspirantId, profileData, bundle);
+  await adminClient.storage.from(CASE_DOCUMENTS_BUCKET).remove([doc.storage_path]).catch(() => undefined);
   return { ok: true };
 }
 
@@ -671,6 +678,13 @@ export async function confirmOrCancelSession(
   const { profileData, bundle } = await readWorkflowBundle(adminClient, aspirantId);
   const idx = bundle.sessions.findIndex((s) => s.id === sessionId);
   if (idx === -1) throw new AppError(404, "SESSION_NOT_FOUND", "Session not found.");
+  if (bundle.sessions[idx].status === "COMPLETED") {
+    throw new AppError(
+      409,
+      "SESSION_ALREADY_COMPLETED",
+      "Completed 1-on-1 mentorship sessions are immutable once wrap-up has been recorded."
+    );
+  }
 
   bundle.sessions[idx] = { ...bundle.sessions[idx], status, updated_at: new Date().toISOString() };
   await writeWorkflowBundle(adminClient, aspirantId, profileData, bundle);
@@ -826,6 +840,14 @@ export async function updateCaseMentorBrief(
 }
 
 // ── 6. SANITIZED WORKFLOW SIGNALS FOR HERMES AI (Read-Only, Zero PII / Zero Private Briefs!) ──
+function scrubWorkflowPii(text: string): string {
+  return String(text || "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/(?:\+?\d[\d\s().-]{8,}\d)/g, "[redacted-phone]")
+    .trim()
+    .slice(0, 180);
+}
+
 export async function getSanitizedWorkflowSignalsForHermes(adminClient: SupabaseClient) {
   const { data: profiles } = await adminClient
     .from("profiles")
@@ -861,7 +883,7 @@ export async function getSanitizedWorkflowSignalsForHermes(adminClient: Supabase
         stuckPulses.push({
           aspirant_id: String(p.id),
           aspirant_name: String(p.full_name || "Entrepreneur"),
-          session_title: s.title,
+          session_title: scrubWorkflowPii(s.title),
           submitted_at: s.pulse_submitted_at || s.updated_at,
         });
       }
@@ -874,7 +896,7 @@ export async function getSanitizedWorkflowSignalsForHermes(adminClient: Supabase
       openSmeReferrals.push({
         aspirant_id: String(p.id),
         aspirant_name: String(p.full_name || "Entrepreneur"),
-        domain: wf.mentor_brief.sme_referral_domain || "General Specialist",
+        domain: scrubWorkflowPii(wf.mentor_brief.sme_referral_domain || "General Specialist"),
         status: wf.mentor_brief.sme_referral_status,
       });
     }

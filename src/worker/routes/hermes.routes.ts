@@ -472,29 +472,38 @@ hermesMcpRoutes.post("/", async (c) => {
         toolResult = await proposeHermesAdminAction(adminClient, parsed.data, "hermes_mcp");
         break;
       }
-      case "search_fulcrum_people":
+      case "search_fulcrum_people": {
+        const clampStr = (v: unknown, max = 200) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+        const clampLim = (v: unknown, max = 100) =>
+          typeof v === "number" && Number.isFinite(v) ? Math.max(1, Math.min(max, Math.floor(v))) : undefined;
         toolResult = await searchFulcrumPeople(adminClient, {
-          query: typeof args.query === "string" ? args.query : undefined,
+          query: clampStr(args.query),
           role:
             args.role === "aspirant" || args.role === "guide" || args.role === "sme" || args.role === "all"
               ? args.role
               : "all",
-          district: typeof args.district === "string" ? args.district : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
+          district: clampStr(args.district, 80),
+          sector: clampStr(args.sector, 100),
+          limit: clampLim(args.limit),
         });
         break;
-      case "query_ventures_cohort":
+      }
+      case "query_ventures_cohort": {
+        const clampStr = (v: unknown, max = 120) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+        const clampLim = (v: unknown, max = 150) =>
+          typeof v === "number" && Number.isFinite(v) ? Math.max(1, Math.min(max, Math.floor(v))) : undefined;
         toolResult = await queryVenturesCohort(adminClient, {
-          district: typeof args.district === "string" ? args.district : undefined,
-          state: typeof args.state === "string" ? args.state : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          stage: typeof args.stage === "string" ? args.stage : undefined,
-          business_type: typeof args.business_type === "string" ? args.business_type : undefined,
-          gender: typeof args.gender === "string" ? args.gender : undefined,
-          social_category: typeof args.social_category === "string" ? args.social_category : undefined,
-          assistance_goal: typeof args.assistance_goal === "string" ? args.assistance_goal : undefined,
-          quantum_range: typeof args.quantum_range === "string" ? args.quantum_range : undefined,
+          district: clampStr(args.district, 80),
+          state: clampStr(args.state, 80),
+          sector: clampStr(args.sector, 100),
+          stage: clampStr(args.stage, 80),
+          business_type: clampStr(args.business_type, 80),
+          gender: clampStr(args.gender, 40),
+          social_category: clampStr(args.social_category, 40),
+          assistance_goal: clampStr(args.assistance_goal, 120),
+          quantum_range: clampStr(args.quantum_range, 80),
           has_guide: typeof args.has_guide === "boolean" ? args.has_guide : undefined,
           has_sme: typeof args.has_sme === "boolean" ? args.has_sme : undefined,
           has_released_schemes: typeof args.has_released_schemes === "boolean" ? args.has_released_schemes : undefined,
@@ -503,74 +512,114 @@ hermesMcpRoutes.post("/", async (c) => {
           fssai: typeof args.fssai === "boolean" ? args.fssai : undefined,
           dpiit: typeof args.dpiit === "boolean" ? args.dpiit : undefined,
           startuptn: typeof args.startuptn === "boolean" ? args.startuptn : undefined,
-          min_completion_pct: typeof args.min_completion_pct === "number" ? args.min_completion_pct : undefined,
-          max_completion_pct: typeof args.max_completion_pct === "number" ? args.max_completion_pct : undefined,
-          keyword: typeof args.keyword === "string" ? args.keyword : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
-        });
-        break;
-      case "get_distress_and_suffering_index":
-        toolResult = await getDistressAndSufferingIndex(adminClient, {
-          district: typeof args.district === "string" ? args.district : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          min_score: typeof args.min_score === "number" ? args.min_score : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
-        });
-        break;
-      case "search_schemes_catalogue":
-        toolResult = await searchSchemesCatalogue(adminClient, {
-          query: typeof args.query === "string" ? args.query : undefined,
-          state_scope: typeof args.state_scope === "string" ? args.state_scope : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          category_type: typeof args.category_type === "string" ? args.category_type : undefined,
-          scheme_type: typeof args.scheme_type === "string" ? args.scheme_type : undefined,
-          stage: typeof args.stage === "string" ? args.stage : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
-        });
-        break;
-      case "match_market_opportunity": {
-        const opp = String(args.opportunity || "").trim();
-        if (!opp) {
-          return c.json({ jsonrpc: "2.0", id, error: { code: -32602, message: "opportunity is required." } }, 400);
-        }
-        toolResult = await matchMarketOpportunity(adminClient, {
-          opportunity: opp,
-          keywords: Array.isArray(args.keywords) ? args.keywords.map(String) : undefined,
-          sector_hint: typeof args.sector_hint === "string" ? args.sector_hint : undefined,
-          district: typeof args.district === "string" ? args.district : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
+          min_completion_pct: typeof args.min_completion_pct === "number" && Number.isFinite(args.min_completion_pct)
+            ? Math.max(0, Math.min(100, args.min_completion_pct))
+            : undefined,
+          max_completion_pct: typeof args.max_completion_pct === "number" && Number.isFinite(args.max_completion_pct)
+            ? Math.max(0, Math.min(100, args.max_completion_pct))
+            : undefined,
+          keyword: clampStr(args.keyword, 200),
+          limit: clampLim(args.limit),
         });
         break;
       }
-      case "find_ecosystem_synergies":
-        toolResult = await findEcosystemSynergies(adminClient, {
-          person_id: typeof args.person_id === "string" ? args.person_id : undefined,
-          query: typeof args.query === "string" ? args.query : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          district: typeof args.district === "string" ? args.district : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
+      case "get_distress_and_suffering_index": {
+        const clampStr = (v: unknown, max = 100) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+        toolResult = await getDistressAndSufferingIndex(adminClient, {
+          district: clampStr(args.district, 80),
+          sector: clampStr(args.sector, 100),
+          min_score: typeof args.min_score === "number" && Number.isFinite(args.min_score)
+            ? Math.max(0, Math.min(100, args.min_score))
+            : undefined,
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(150, Math.floor(args.limit)))
+            : undefined,
         });
         break;
-      case "search_journey_and_outcomes":
+      }
+      case "search_schemes_catalogue": {
+        const clampStr = (v: unknown, max = 160) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+        toolResult = await searchSchemesCatalogue(adminClient, {
+          query: clampStr(args.query, 200),
+          state_scope: clampStr(args.state_scope, 80),
+          sector: clampStr(args.sector, 100),
+          category_type: clampStr(args.category_type, 80),
+          scheme_type: clampStr(args.scheme_type, 80),
+          stage: clampStr(args.stage, 80),
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(100, Math.floor(args.limit)))
+            : undefined,
+        });
+        break;
+      }
+      case "match_market_opportunity": {
+        const opp = String(args.opportunity || "").trim().slice(0, 200);
+        if (!opp) {
+          return c.json({ jsonrpc: "2.0", id, error: { code: -32602, message: "opportunity is required." } }, 400);
+        }
+        const safeKeywords = Array.isArray(args.keywords)
+          ? args.keywords
+              .slice(0, 20)
+              .map((k) => String(k || "").trim().slice(0, 60))
+              .filter(Boolean)
+          : undefined;
+        toolResult = await matchMarketOpportunity(adminClient, {
+          opportunity: opp,
+          keywords: safeKeywords,
+          sector_hint: typeof args.sector_hint === "string" ? args.sector_hint.trim().slice(0, 100) : undefined,
+          district: typeof args.district === "string" ? args.district.trim().slice(0, 80) : undefined,
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(100, Math.floor(args.limit)))
+            : undefined,
+        });
+        break;
+      }
+      case "find_ecosystem_synergies": {
+        const clampStr = (v: unknown, max = 160) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+        toolResult = await findEcosystemSynergies(adminClient, {
+          person_id: clampStr(args.person_id, 64),
+          query: clampStr(args.query, 200),
+          sector: clampStr(args.sector, 100),
+          district: clampStr(args.district, 80),
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(100, Math.floor(args.limit)))
+            : undefined,
+        });
+        break;
+      }
+      case "search_journey_and_outcomes": {
+        const clampStr = (v: unknown, max = 160) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
         toolResult = await searchJourneyAndOutcomes(adminClient, {
-          query: typeof args.query === "string" ? args.query : undefined,
+          query: clampStr(args.query, 200),
           actor_role:
             args.actor_role === "aspirant" || args.actor_role === "guide" || args.actor_role === "sme" || args.actor_role === "admin" || args.actor_role === "all"
               ? args.actor_role
               : "all",
-          district: typeof args.district === "string" ? args.district : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
+          district: clampStr(args.district, 80),
+          sector: clampStr(args.sector, 100),
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(150, Math.floor(args.limit)))
+            : undefined,
         });
         break;
-      case "get_quant_analytics_and_standouts":
+      }
+      case "get_quant_analytics_and_standouts": {
+        const clampStr = (v: unknown, max = 100) =>
+          typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
         toolResult = await getQuantAnalyticsAndStandouts(adminClient, {
-          district: typeof args.district === "string" ? args.district : undefined,
-          sector: typeof args.sector === "string" ? args.sector : undefined,
+          district: clampStr(args.district, 80),
+          sector: clampStr(args.sector, 100),
           include_tables: typeof args.include_tables === "boolean" ? args.include_tables : true,
-          limit: typeof args.limit === "number" ? args.limit : undefined,
+          limit: typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(150, Math.floor(args.limit)))
+            : undefined,
         });
         break;
+      }
       default:
         return c.json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown read-only tool: ${toolName}` } }, 404);
     }
