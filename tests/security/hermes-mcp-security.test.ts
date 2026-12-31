@@ -93,7 +93,7 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { result: { tools: Array<{ name: string }> } };
     const names = body.result.tools.map((t) => t.name);
-    expect(names.length).toBe(19);
+    expect(names.length).toBe(21);
 
     const forbiddenWritePattern = /^(create|update|delete|assign|unassign|revoke|suspend|archive|send|write|mutate|drop|exec)/i;
     for (const name of names) {
@@ -112,6 +112,8 @@ describe("Hermes Read-Only MCP Security Boundaries", () => {
     expect(names).toContain("search_schemes_catalogue");
     expect(names).toContain("match_market_opportunity");
     expect(names).toContain("find_ecosystem_synergies");
+    expect(names).toContain("search_journey_and_outcomes");
+    expect(names).toContain("get_quant_analytics_and_standouts");
   });
 
   it("rejects unknown/unauthorized tool calls with JSON-RPC -32601", async () => {

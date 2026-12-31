@@ -144,6 +144,69 @@ export function getAssignedIds(rel: { guide_id?: string | null; guide_ids?: stri
   return { guideIds: Array.from(gSet), smeIds: Array.from(sSet) };
 }
 
+export function extractDemographics(p: ProfileRow): { gender: string; social_category: string } {
+  const rawPd = (p.profile_data || {}) as Record<string, Record<string, unknown> | undefined>;
+  const rawGender = String(rawPd.personal?.gender || rawPd.demographics?.gender || "").trim().toLowerCase();
+  let gender = "Unspecified";
+  if (rawGender === "female" || rawGender === "woman" || rawGender === "f") gender = "Female";
+  else if (rawGender === "male" || rawGender === "man" || rawGender === "m") gender = "Male";
+  else if (rawGender) gender = "Other";
+
+  const rawCat = String(rawPd.personal?.social_category || rawPd.demographics?.social_category || "").trim();
+  const catLower = rawCat.toLowerCase();
+  let social_category = "Unspecified";
+  if (catLower === "sc" || catLower.includes("scheduled caste")) social_category = "SC";
+  else if (catLower === "st" || catLower.includes("scheduled tribe")) social_category = "ST";
+  else if (catLower.includes("obc") || catLower.includes("bc") || catLower.includes("mbc")) social_category = "OBC";
+  else if (catLower.includes("minority")) social_category = "Minority";
+  else if (catLower.includes("general") || catLower.includes("oc")) social_category = "General";
+  else if (rawCat) social_category = sanitizeText(rawCat, 40);
+
+  return { gender, social_category };
+}
+
+export function computeMentorInteractions(
+  snap: {
+    tickets: Array<Record<string, unknown>>;
+    events: Array<Record<string, unknown>>;
+    releases: Array<Record<string, unknown>>;
+  },
+  mentorId: string,
+  role: "guide" | "sme"
+) {
+  let consultationsReplied = 0;
+  let proactiveCheckins = 0;
+  for (const t of snap.tickets) {
+    const isMine = role === "guide" ? t.assigned_guide_id === mentorId : t.assigned_sme_id === mentorId;
+    if (!isMine) continue;
+    const isProactive = t.request_type === "mentor_initiated" && (t.requester_id === mentorId || t.requester_role === role);
+    if (isProactive) {
+      proactiveCheckins++;
+      continue;
+    }
+    const resp = role === "guide" ? t.guide_response : t.sme_response;
+    if ((typeof resp === "string" && resp.trim().length > 0) || Boolean(t.last_mentor_response_at)) {
+      consultationsReplied++;
+    }
+  }
+  const journeyContributions = snap.events.filter(
+    (e) => e.actor_id === mentorId && e.actor_role === role
+  ).length;
+  const schemesReleased =
+    role === "guide"
+      ? snap.releases.filter((r) => r.released_by === mentorId && r.status === "RELEASED").length
+      : 0;
+  const totalInteractions = consultationsReplied + proactiveCheckins + journeyContributions + schemesReleased;
+  return {
+    consultations_replied: consultationsReplied,
+    proactive_checkins: proactiveCheckins,
+    journey_contributions: journeyContributions,
+    schemes_released: schemesReleased,
+    total_interactions: totalInteractions,
+    has_interacted: totalInteractions > 0,
+  };
+}
+
 export async function loadCoreSnapshot(adminClient: SupabaseClient) {
   const [profilesRes, rolesRes, relsRes, ticketsRes, releasesRes, eventsRes, inactivityRes, conflictsRes, schemesCountRes, complaintsCountRes] =
     await Promise.all([
@@ -155,12 +218,12 @@ export async function loadCoreSnapshot(adminClient: SupabaseClient) {
       adminClient.from("relationships").select("aspirant_id, guide_id, guide_ids, sme_id, sme_ids, status").eq("status", "active"),
       adminClient
         .from("help_requests")
-        .select("id, aspirant_id, subject, category, priority, status, target_role, assigned_guide_id, assigned_sme_id, request_type, message, guide_response, sme_response, aspirant_response, admin_response, created_at, updated_at, last_mentor_response_at")
+        .select("id, aspirant_id, subject, category, priority, status, target_role, assigned_guide_id, assigned_sme_id, requester_id, requester_role, request_type, message, guide_response, sme_response, aspirant_response, admin_response, created_at, updated_at, last_mentor_response_at")
         .neq("request_type", "mentor_admin_query"),
-      adminClient.from("scheme_releases").select("id, aspirant_id, scheme_id, status, application_stage, released_at"),
+      adminClient.from("scheme_releases").select("id, aspirant_id, scheme_id, released_by, status, application_stage, released_at"),
       adminClient
         .from("journey_events")
-        .select("id, aspirant_id, actor_role, event_type, event_data, event_date, created_at")
+        .select("id, aspirant_id, actor_id, actor_role, event_type, event_data, event_date, created_at")
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .limit(1000),
@@ -260,21 +323,56 @@ export async function getHermesOverview(adminClient: SupabaseClient) {
   const openTickets = snap.tickets.filter((t) => t.status !== "RESOLVED");
   const releasedSchemes = snap.releases.filter((r) => r.status === "RELEASED");
 
+  const uniqueActiveUserMap = new Map<string, ProfileRow>();
+  for (const p of [...snap.aspirants, ...snap.guides, ...snap.smes]) {
+    uniqueActiveUserMap.set(p.id, p);
+  }
+
   const sectorDist: Record<string, number> = {};
   const districtDist: Record<string, number> = {};
   const stageDist: Record<string, number> = {};
+  const aspirantsByGender: Record<string, number> = {};
+  const aspirantsBySocialCategory: Record<string, number> = {};
+  const allUsersByGender: Record<string, number> = {};
 
   for (const a of snap.aspirants) {
     const s = toSanitizedAspirant(a, snap.relByAsp.get(a.id));
+    const demo = extractDemographics(a);
     sectorDist[s.sector] = (sectorDist[s.sector] || 0) + 1;
     districtDist[s.district] = (districtDist[s.district] || 0) + 1;
     stageDist[s.stage] = (stageDist[s.stage] || 0) + 1;
+    aspirantsByGender[demo.gender] = (aspirantsByGender[demo.gender] || 0) + 1;
+    aspirantsBySocialCategory[demo.social_category] = (aspirantsBySocialCategory[demo.social_category] || 0) + 1;
+  }
+
+  for (const u of uniqueActiveUserMap.values()) {
+    const demo = extractDemographics(u);
+    allUsersByGender[demo.gender] = (allUsersByGender[demo.gender] || 0) + 1;
+  }
+
+  let guidesInteracted = 0;
+  let guidesAssignedZeroInteraction = 0;
+  for (const g of snap.guides) {
+    const assignedCount = snap.relationships.filter((r) => getAssignedIds(r).guideIds.includes(g.id)).length;
+    const stats = computeMentorInteractions(snap, g.id, "guide");
+    if (stats.has_interacted) guidesInteracted++;
+    else if (assignedCount > 0) guidesAssignedZeroInteraction++;
+  }
+
+  let smesInteracted = 0;
+  let smesAssignedZeroInteraction = 0;
+  for (const s of snap.smes) {
+    const assignedCount = snap.relationships.filter((r) => getAssignedIds(r).smeIds.includes(s.id)).length;
+    const stats = computeMentorInteractions(snap, s.id, "sme");
+    if (stats.has_interacted) smesInteracted++;
+    else if (assignedCount > 0) smesAssignedZeroInteraction++;
   }
 
   return {
     data_as_of: snap.dataAsOf,
     source: "live_supabase_query",
     counts: {
+      total_unique_active_users: uniqueActiveUserMap.size,
       active_aspirants: snap.aspirants.length,
       active_guides_nda_verified: snap.guides.length,
       active_smes_nda_verified: snap.smes.length,
@@ -286,10 +384,21 @@ export async function getHermesOverview(adminClient: SupabaseClient) {
       inactivity_alerts_logged: snap.inactivityLogs.length,
       open_complaints_aggregate_count: snap.openComplaintsCount, // Count only — zero narratives!
     },
+    mentor_interaction_stats: {
+      guides_who_interacted_count: guidesInteracted,
+      guides_total_active: snap.guides.length,
+      guides_assigned_zero_interaction_count: guidesAssignedZeroInteraction,
+      smes_who_interacted_count: smesInteracted,
+      smes_total_active: snap.smes.length,
+      smes_assigned_zero_interaction_count: smesAssignedZeroInteraction,
+    },
     distributions: {
       by_sector: sectorDist,
       by_district: districtDist,
       by_stage: stageDist,
+      by_gender_all_active_users: allUsersByGender,
+      aspirants_by_gender: aspirantsByGender,
+      aspirants_by_social_category: aspirantsBySocialCategory,
     },
     privacy_excluded: HERMES_EXCLUDED_PRIVACY_CATEGORIES,
   };
@@ -683,7 +792,16 @@ export async function findMentorCandidatesForAspirant(
 export async function getMentorWorkloadSummary(adminClient: SupabaseClient, mentorRole?: "guide" | "sme") {
   const snap = await loadCoreSnapshot(adminClient);
   const rolesToInclude: Array<"guide" | "sme"> = mentorRole ? [mentorRole] : ["guide", "sme"];
-  const rows: SanitizedMentorRecord[] = [];
+  const rows: Array<
+    SanitizedMentorRecord & {
+      consultations_replied: number;
+      proactive_checkins: number;
+      journey_contributions: number;
+      schemes_released: number;
+      total_interactions: number;
+      has_interacted: boolean;
+    }
+  > = [];
 
   for (const role of rolesToInclude) {
     const list = role === "guide" ? snap.guides : snap.smes;
@@ -699,6 +817,7 @@ export async function getMentorWorkloadSummary(adminClient: SupabaseClient, ment
           ((role === "guide" && t.assigned_guide_id === m.id) || (role === "sme" && t.assigned_sme_id === m.id))
       ).length;
       const hasAlert = snap.inactivityLogs.some((l) => l.mentor_id === m.id && l.mentor_role === role);
+      const interaction = computeMentorInteractions(snap, m.id, role);
 
       rows.push({
         id: m.id,
@@ -713,12 +832,19 @@ export async function getMentorWorkloadSummary(adminClient: SupabaseClient, ment
         active_caseload: activeCaseload,
         open_consultations: openTickets,
         has_inactivity_alert: hasAlert,
+        ...interaction,
       });
     }
   }
 
-  rows.sort((a, b) => b.active_caseload - a.active_caseload);
-  return { data_as_of: snap.dataAsOf, total: rows.length, mentors: rows };
+  rows.sort((a, b) => b.active_caseload - a.active_caseload || b.total_interactions - a.total_interactions);
+  return {
+    data_as_of: snap.dataAsOf,
+    total: rows.length,
+    interacted_count: rows.filter((r) => r.has_interacted).length,
+    assigned_zero_interaction_count: rows.filter((r) => r.active_caseload > 0 && !r.has_interacted).length,
+    mentors: rows,
+  };
 }
 
 export async function getConsultationBacklog(adminClient: SupabaseClient) {

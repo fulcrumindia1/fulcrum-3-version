@@ -48,9 +48,11 @@ import {
 import {
   findEcosystemSynergies,
   getDistressAndSufferingIndex,
+  getQuantAnalyticsAndStandouts,
   matchMarketOpportunity,
   queryVenturesCohort,
   searchFulcrumPeople,
+  searchJourneyAndOutcomes,
   searchSchemesCatalogue,
 } from "../services/hermes-intelligence.service";
 import { getSanitizedWorkflowSignalsForHermes } from "../services/mentorship-workflows.service";
@@ -203,6 +205,8 @@ const MCP_TOOLS = [
         sector: { type: "string" },
         stage: { type: "string" },
         business_type: { type: "string" },
+        gender: { type: "string", description: "Optional filter: Female, Male, Other, Unspecified" },
+        social_category: { type: "string", description: "Optional filter: SC, ST, OBC, General, Minority" },
         assistance_goal: { type: "string" },
         quantum_range: { type: "string" },
         has_guide: { type: "boolean" },
@@ -278,6 +282,35 @@ const MCP_TOOLS = [
         query: { type: "string", description: "Optional name or theme (e.g., 'Pravin' or 'Food Packaging')" },
         sector: { type: "string" },
         district: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_journey_and_outcomes",
+    description: "Searches ALL chronological Journey milestones across the entire platform by keyword (e.g., 'loan', 'sanctioned', 'grant', 'revenue', 'lakh', 'crore', 'machinery', 'DIC', 'export') AND returns live Approved/Applied funding outcomes and disclosed revenue leaders.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keyword(s) to search across all Journey titles & descriptions" },
+        actor_role: { type: "string", enum: ["aspirant", "guide", "sme", "admin", "all"] },
+        district: { type: "string" },
+        sector: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_quant_analytics_and_standouts",
+    description: "Universal Quant & Statistical Research Terminal. Returns exact descriptive stats (mean/median/p25/p75/p90/min/max), cohort lift comparisons (Guide/SME impact, gender inclusion, real mentor interactions), top 0-100 Standout Successes, statistical outliers, and compact PII-free Venture & Mentor Quant Tables for answering ANY ad-hoc analytical, correlation, or executive quant question.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        district: { type: "string" },
+        sector: { type: "string" },
+        include_tables: { type: "boolean", description: "Default true; returns compact PII-free venture & mentor quant tables" },
         limit: { type: "number" },
       },
       additionalProperties: false,
@@ -458,6 +491,8 @@ hermesMcpRoutes.post("/", async (c) => {
           sector: typeof args.sector === "string" ? args.sector : undefined,
           stage: typeof args.stage === "string" ? args.stage : undefined,
           business_type: typeof args.business_type === "string" ? args.business_type : undefined,
+          gender: typeof args.gender === "string" ? args.gender : undefined,
+          social_category: typeof args.social_category === "string" ? args.social_category : undefined,
           assistance_goal: typeof args.assistance_goal === "string" ? args.assistance_goal : undefined,
           quantum_range: typeof args.quantum_range === "string" ? args.quantum_range : undefined,
           has_guide: typeof args.has_guide === "boolean" ? args.has_guide : undefined,
@@ -513,6 +548,26 @@ hermesMcpRoutes.post("/", async (c) => {
           query: typeof args.query === "string" ? args.query : undefined,
           sector: typeof args.sector === "string" ? args.sector : undefined,
           district: typeof args.district === "string" ? args.district : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "search_journey_and_outcomes":
+        toolResult = await searchJourneyAndOutcomes(adminClient, {
+          query: typeof args.query === "string" ? args.query : undefined,
+          actor_role:
+            args.actor_role === "aspirant" || args.actor_role === "guide" || args.actor_role === "sme" || args.actor_role === "admin" || args.actor_role === "all"
+              ? args.actor_role
+              : "all",
+          district: typeof args.district === "string" ? args.district : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+        });
+        break;
+      case "get_quant_analytics_and_standouts":
+        toolResult = await getQuantAnalyticsAndStandouts(adminClient, {
+          district: typeof args.district === "string" ? args.district : undefined,
+          sector: typeof args.sector === "string" ? args.sector : undefined,
+          include_tables: typeof args.include_tables === "boolean" ? args.include_tables : true,
           limit: typeof args.limit === "number" ? args.limit : undefined,
         });
         break;

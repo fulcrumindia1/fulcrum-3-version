@@ -51,6 +51,7 @@ import {
   findMentorCandidatesForAspirant,
   getAspirantDossierForHermes,
   getHermesOverview,
+  getMentorWorkloadSummary,
   getOverdueConsultationExcerpts,
   getSchemeUnlockBottlenecks,
   getSoloAdminActionSummary,
@@ -61,9 +62,11 @@ import {
 import {
   findEcosystemSynergies,
   getDistressAndSufferingIndex,
+  getQuantAnalyticsAndStandouts,
   matchMarketOpportunity,
   queryVenturesCohort,
   searchFulcrumPeople,
+  searchJourneyAndOutcomes,
   searchSchemesCatalogue,
 } from "@worker/services/hermes-intelligence.service";
 import {
@@ -1760,5 +1763,140 @@ describe("FULL 4-ROLE END-TO-END SIMULATION & CHAOS ENGINEERING AUDIT", () => {
     const guideSynergy = await findEcosystemSynergies(client, { person_id: IDS.guideA });
     expect((guideSynergy.target as { role?: string })?.role).toBe("guide");
     expect(guideSynergy.supporting_guides_and_smes.some((m) => m.id === IDS.guideA)).toBe(false);
+  });
+
+  it("ACT X — Quant Terminal, Standout Successes, Gender/Inclusion Counts, Real Mentor Interaction Stats & Cross-Platform Loan/Revenue Search", async () => {
+    const { sim, client, actors } = seedEcosystem();
+
+    // Seed a standout female founder in Chennai with disclosed revenue, approved loan/scheme, and rich Journey
+    const standoutId = "eeee1111-1111-4000-8000-000000000201";
+    sim.tables.profiles.push({
+      id: standoutId,
+      email: "secret.standout@example.com",
+      full_name: "Lakshmi Solar Dryers",
+      role: "aspirant",
+      district: "Chennai",
+      state: "Tamil Nadu",
+      is_active: true,
+      account_status: "ACTIVE",
+      created_at: new Date(Date.now() - 60 * 86400_000).toISOString(),
+      profile_data: {
+        personal: { gender: "Female", social_category: "SC", education: "M.Tech", experience_years: "7" },
+        demographics: {
+          state: "Tamil Nadu",
+          district: "Chennai",
+          is_udyam_registered: true,
+          is_gst_registered: true,
+          is_dpiit_recognized: true,
+          is_startuptn_registered: true,
+        },
+        business: {
+          business_name: "SunCraft Agri-Solar",
+          sector: "CleanTech & Renewable Energy",
+          stage: "Growth / Scaling",
+          business_type: "Private Limited",
+          revenue: "Rs 45 Lakhs Annual Revenue",
+          description: "Solar-thermal dryers for agro & cashew processors across Tamil Nadu.",
+          quantum_range: "Rs 25L - Rs 1Cr",
+          assistance_goal: "Capital Subsidy",
+        },
+        case_workflow_hub: {
+          actions: [
+            { id: "st-a1", title: "Bank Sanction Checklist", status: "VERIFIED", due_date: "2026-11-01" },
+          ],
+          documents: [{ id: "st-d1", title: "Signed_DPR.pdf", review_status: "VERIFIED" }],
+          sessions: [{ id: "st-s1", title: "Scale-Up Call", status: "COMPLETED", aspirant_pulse: "CLEAR_AND_HELPFUL" }],
+        },
+      },
+    });
+    sim.tables.user_roles.push({ id: crypto.randomUUID(), user_id: standoutId, role: "aspirant", status: "active" });
+
+    // Assign Guide A (interacts!) and Guide B (assigned to aspB with ZERO interactions!) + SME Clear (interacts!)
+    await assignGuide(client, { aspirantId: standoutId, guideId: IDS.guideA, adminId: IDS.admin });
+    await assignSme(client, { aspirantId: standoutId, smeId: IDS.smeClear, adminId: IDS.admin });
+    await assignGuide(client, { aspirantId: IDS.aspB, guideId: IDS.guideB, adminId: IDS.admin });
+
+    // Guide A replies to a consultation & logs a Journey event; SME Clear initiates a proactive check-in
+    const standoutActor: VerifiedActor = { ...actors.aspA, id: standoutId, email: "secret.standout@example.com" };
+    const t = await createAspirantConsultation(client, standoutActor, {
+      subject: "AABCS Loan Disbursal",
+      message: "Need final confirmation before bank signing.",
+      priority: "HIGH",
+      category: "SCHEME_APPLICATION",
+      targetRole: "guide",
+      assignedGuideId: IDS.guideA,
+    });
+    await mentorRespondConsultation(client, actors.guideA, t.id, {
+      mentorRole: "guide",
+      newStatus: "RESOLVED",
+      response: "All documents verified — proceed with SBI disbursal!",
+    });
+    await createMentorInitiatedConsultation(client, actors.smeClear, {
+      aspirantId: standoutId,
+      mentorRole: "sme",
+      subject: "GST Input Credit Audit",
+      message: "Checked your GSTR-3B filings for solar panels.",
+      priority: "MEDIUM",
+      category: "COMPLIANCE",
+    });
+
+    await addJourneyEvent(client, standoutActor, {
+      aspirantId: standoutId,
+      actorRole: "aspirant",
+      eventType: "manual_milestone",
+      title: "Received Rs 35 Lakh AABCS Bank Loan Sanction & Earned Rs 45 Lakh FY Revenue",
+      description: "SBI MSME branch sanctioned term loan with 35% TN subsidy.",
+    });
+
+    sim.tables.schemes.push({
+      id: "SCH-AABCS-LIVE",
+      name: "AABCS (Annal Ambedkar Business Champions Scheme)",
+      agency: "Adi Dravidar Welfare Dept, TN",
+      amount: "Up to Rs 1 Crore (35% subsidy)",
+      state_scope: "Tamil Nadu",
+      is_active: true,
+    });
+    sim.tables.scheme_releases.push({
+      id: crypto.randomUUID(),
+      aspirant_id: standoutId,
+      scheme_id: "SCH-AABCS-LIVE",
+      released_by: IDS.guideA,
+      status: "RELEASED",
+      application_stage: "Approved",
+      released_at: new Date().toISOString(),
+    });
+
+    // 1. "How many users?", "How many female users?", "How many Guides/SMEs interacted?"
+    const [overview, guideWorkload, femaleCohort] = await Promise.all([
+      getHermesOverview(client),
+      getMentorWorkloadSummary(client, "guide"),
+      queryVenturesCohort(client, { gender: "Female", social_category: "SC" }),
+    ]);
+    expect(overview.counts.total_unique_active_users).toBeGreaterThanOrEqual(6);
+    expect(overview.distributions.aspirants_by_gender.Female).toBeGreaterThanOrEqual(1);
+    expect(overview.distributions.aspirants_by_social_category.SC).toBeGreaterThanOrEqual(1);
+    expect(overview.mentor_interaction_stats.guides_who_interacted_count).toBeGreaterThanOrEqual(1);
+    expect(overview.mentor_interaction_stats.smes_who_interacted_count).toBeGreaterThanOrEqual(1);
+    expect(guideWorkload.interacted_count).toBeGreaterThanOrEqual(1);
+    expect(femaleCohort.total_matching).toBe(1);
+    expect(femaleCohort.ventures[0].aspirant_id).toBe(standoutId);
+
+    // 2. Tool #20 (search_journey_and_outcomes): "Which aspirant earned revenue or got a loan?"
+    const outcomes = await searchJourneyAndOutcomes(client, { query: "loan revenue" });
+    expect(outcomes.matching_journey_events.some((e) => e.aspirant_id === standoutId)).toBe(true);
+    expect(outcomes.funding_outcomes.approved_count).toBe(1);
+    expect(outcomes.funding_outcomes.items[0].scheme_name).toContain("AABCS");
+    expect(outcomes.ventures_with_disclosed_revenue.some((v) => v.aspirant_id === standoutId)).toBe(true);
+
+    // 3. Tool #21 (get_quant_analytics_and_standouts): Full Quant Report + #1 Standout Success + ZERO PII!
+    const quant = await getQuantAnalyticsAndStandouts(client);
+    expect(quant.statistical_summary.profile_completion_pct.n).toBeGreaterThanOrEqual(3);
+    expect(quant.standout_successes[0].id).toBe(standoutId);
+    expect(quant.standout_successes[0].success_score).toBeGreaterThanOrEqual(75);
+    expect(quant.cohort_lift_comparisons.mentor_interaction_engagement.guides_interacted_n).toBeGreaterThanOrEqual(1);
+    expect(quant.cohort_lift_comparisons.mentor_interaction_engagement.smes_interacted_n).toBeGreaterThanOrEqual(1);
+    expect(quant.ventures_quant_table.length).toBeGreaterThanOrEqual(3);
+    expect(quant.mentors_quant_table.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(quant)).not.toContain("secret.standout@example.com");
   });
 });

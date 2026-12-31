@@ -17,6 +17,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseJsonStringList } from "@shared/domain/scheme-rules";
 import type { ProfileRow, SchemeRow } from "@shared/types/database";
 import {
+  computeMentorInteractions,
+  extractDemographics,
   extractKeywords,
   getAssignedIds,
   loadCoreSnapshot,
@@ -255,6 +257,8 @@ export async function queryVenturesCohort(
     sector?: string;
     stage?: string;
     business_type?: string;
+    gender?: string;
+    social_category?: string;
     assistance_goal?: string;
     quantum_range?: string;
     has_guide?: boolean;
@@ -286,6 +290,8 @@ export async function queryVenturesCohort(
     subsector: string;
     stage: string;
     business_type: string;
+    gender: string;
+    social_category: string;
     district: string;
     state: string;
     completion_pct: number;
@@ -304,6 +310,7 @@ export async function queryVenturesCohort(
 
   for (const a of snap.aspirants) {
     const san = toSanitizedAspirant(a, snap.relByAsp.get(a.id));
+    const demo = extractDemographics(a);
     const hasGuide = san.assigned_guide_ids.length > 0;
     const hasSme = san.assigned_sme_ids.length > 0;
     const hasReleased = releasedAspSet.has(a.id);
@@ -313,6 +320,8 @@ export async function queryVenturesCohort(
     if (filters.sector && !`${san.sector} ${san.subsector}`.toLowerCase().includes(filters.sector.toLowerCase())) continue;
     if (filters.stage && !san.stage.toLowerCase().includes(filters.stage.toLowerCase())) continue;
     if (filters.business_type && !san.business_type.toLowerCase().includes(filters.business_type.toLowerCase())) continue;
+    if (filters.gender && demo.gender.toLowerCase() !== filters.gender.trim().toLowerCase()) continue;
+    if (filters.social_category && !demo.social_category.toLowerCase().includes(filters.social_category.trim().toLowerCase())) continue;
     if (filters.assistance_goal && !san.assistance_goal.toLowerCase().includes(filters.assistance_goal.toLowerCase())) continue;
     if (filters.quantum_range && !san.quantum_range.toLowerCase().includes(filters.quantum_range.toLowerCase())) continue;
     if (typeof filters.has_guide === "boolean" && hasGuide !== filters.has_guide) continue;
@@ -342,6 +351,8 @@ export async function queryVenturesCohort(
       subsector: san.subsector,
       stage: san.stage,
       business_type: san.business_type,
+      gender: demo.gender,
+      social_category: demo.social_category,
       district: san.district,
       state: san.state,
       completion_pct: san.completion_pct,
@@ -364,6 +375,8 @@ export async function queryVenturesCohort(
   const bySector: Record<string, number> = {};
   const byDistrict: Record<string, number> = {};
   const byBusinessType: Record<string, number> = {};
+  const byGender: Record<string, number> = {};
+  const bySocialCategory: Record<string, number> = {};
   let readinessSum = 0;
   const statutoryCounts = { udyam: 0, gst: 0, fssai: 0, dpiit: 0, startuptn: 0 };
 
@@ -373,6 +386,8 @@ export async function queryVenturesCohort(
     bySector[v.sector] = (bySector[v.sector] || 0) + 1;
     byDistrict[v.district] = (byDistrict[v.district] || 0) + 1;
     byBusinessType[v.business_type] = (byBusinessType[v.business_type] || 0) + 1;
+    byGender[v.gender] = (byGender[v.gender] || 0) + 1;
+    bySocialCategory[v.social_category] = (bySocialCategory[v.social_category] || 0) + 1;
     readinessSum += v.completion_pct;
     if (v.statutory.udyam) statutoryCounts.udyam++;
     if (v.statutory.gst) statutoryCounts.gst++;
@@ -397,6 +412,8 @@ export async function queryVenturesCohort(
       by_sector: bySector,
       by_district: byDistrict,
       by_business_type: byBusinessType,
+      by_gender: byGender,
+      by_social_category: bySocialCategory,
       statutory_counts: statutoryCounts,
     },
     ventures: matched.slice(0, maxItems),
@@ -1077,5 +1094,540 @@ export async function findEcosystemSynergies(
     proven_peer_mentors: provenPeers.slice(0, 10),
     complementary_b2b_ventures: networkVentures.slice(0, maxPeers),
     supporting_guides_and_smes: supportingMentors.slice(0, 16),
+  };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TOOL #20: search_journey_and_outcomes
+// Cross-platform Journey milestone search ("loan", "grant", "revenue", "lakh",
+// "crore", "earned", "machinery", "DIC", "export") + live Funding & Revenue
+// Outcomes Leaderboard!
+// ═════════════════════════════════════════════════════════════════════════════
+export async function searchJourneyAndOutcomes(
+  adminClient: SupabaseClient,
+  params: {
+    query?: string;
+    actor_role?: "aspirant" | "guide" | "sme" | "admin" | "all";
+    district?: string;
+    sector?: string;
+    limit?: number;
+  } = {}
+) {
+  const snap = await loadCoreSnapshot(adminClient);
+  const aspMap = new Map(snap.aspirants.map((a) => [a.id, a]));
+  const q = (params.query || "").trim().toLowerCase();
+  const qTerms = q ? q.split(/\s+/).filter((t) => t.length >= 2) : [];
+  const distFilter = (params.district || "").trim().toLowerCase();
+  const sectorFilter = (params.sector || "").trim().toLowerCase();
+  const roleFilter = params.actor_role || "all";
+  const maxEvents = Math.max(1, Math.min(80, Number(params.limit || 35)));
+
+  const matchedEvents: Array<{
+    aspirant_id: string;
+    aspirant_name: string;
+    business_name: string;
+    district: string;
+    sector: string;
+    date: string;
+    actor_role: string;
+    event_type: string;
+    title: string;
+    description: string;
+  }> = [];
+
+  for (const e of snap.events) {
+    const aid = String(e.aspirant_id || "");
+    const asp = aspMap.get(aid);
+    if (!asp) continue;
+    const san = toSanitizedAspirant(asp, snap.relByAsp.get(aid));
+    if (distFilter && !san.district.toLowerCase().includes(distFilter)) continue;
+    if (sectorFilter && !`${san.sector} ${san.subsector}`.toLowerCase().includes(sectorFilter)) continue;
+    if (roleFilter !== "all" && String(e.actor_role || "") !== roleFilter) continue;
+
+    const ed = (e.event_data || {}) as Record<string, unknown>;
+    const title = scrubPiiForExcerpt(ed.title || e.event_type, 140);
+    const description = scrubPiiForExcerpt(ed.description, 320);
+
+    if (qTerms.length > 0) {
+      const hay = `${title} ${description} ${san.business_name} ${san.display_name} ${san.sector}`.toLowerCase();
+      if (!qTerms.some((t) => hay.includes(t))) continue;
+    }
+
+    matchedEvents.push({
+      aspirant_id: aid,
+      aspirant_name: san.display_name,
+      business_name: san.business_name,
+      district: san.district,
+      sector: san.sector,
+      date: String(e.event_date || e.created_at || "").slice(0, 10),
+      actor_role: String(e.actor_role || "system"),
+      event_type: String(e.event_type || "update"),
+      title,
+      description,
+    });
+  }
+
+  // Resolve scheme names for all progressed funding outcomes (Approved / Under Review / Applied)
+  const activeReleases = snap.releases.filter((r) => r.status === "RELEASED");
+  const schemeIds = Array.from(new Set(activeReleases.map((r) => String(r.scheme_id))));
+  const schemeMeta = new Map<string, { name: string; amount: string; agency: string }>();
+  if (schemeIds.length > 0) {
+    const { data: sRows } = await adminClient
+      .from("schemes")
+      .select("id, name, amount, agency")
+      .in("id", schemeIds);
+    for (const s of (sRows || []) as Array<{ id: string; name?: string; amount?: string; agency?: string }>) {
+      schemeMeta.set(s.id, {
+        name: sanitizeText(s.name, 140),
+        amount: sanitizeText(s.amount, 80),
+        agency: sanitizeText(s.agency, 100),
+      });
+    }
+  }
+
+  const stagePriority: Record<string, number> = { Approved: 0, "Under Review": 1, Applied: 2, Recommended: 3 };
+  const fundingOutcomes = activeReleases
+    .map((r) => {
+      const aid = String(r.aspirant_id);
+      const asp = aspMap.get(aid);
+      if (!asp) return null;
+      const san = toSanitizedAspirant(asp, snap.relByAsp.get(aid));
+      if (distFilter && !san.district.toLowerCase().includes(distFilter)) continueFilter();
+      if (sectorFilter && !`${san.sector} ${san.subsector}`.toLowerCase().includes(sectorFilter)) return null;
+      const meta = schemeMeta.get(String(r.scheme_id));
+      return {
+        aspirant_id: aid,
+        aspirant_name: san.display_name,
+        business_name: san.business_name,
+        district: san.district,
+        sector: san.sector,
+        scheme_id: String(r.scheme_id),
+        scheme_name: meta?.name || String(r.scheme_id),
+        scheme_amount: meta?.amount || "Indicative",
+        application_stage: String(r.application_stage || "Recommended"),
+        released_at: r.released_at,
+      };
+      function continueFilter() {
+        return null;
+      }
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null && (!distFilter || x.district.toLowerCase().includes(distFilter)))
+    .sort((a, b) => (stagePriority[a.application_stage] ?? 9) - (stagePriority[b.application_stage] ?? 9));
+
+  const revenueDisclosed = snap.aspirants
+    .map((a) => {
+      const san = toSanitizedAspirant(a, snap.relByAsp.get(a.id));
+      return {
+        aspirant_id: a.id,
+        display_name: san.display_name,
+        business_name: san.business_name,
+        district: san.district,
+        sector: san.sector,
+        stage: san.stage,
+        revenue_band: san.revenue_band,
+        quantum_range: san.quantum_range,
+      };
+    })
+    .filter(
+      (v) =>
+        v.revenue_band !== "Not disclosed" &&
+        v.revenue_band.trim().length > 0 &&
+        (!distFilter || v.district.toLowerCase().includes(distFilter)) &&
+        (!sectorFilter || v.sector.toLowerCase().includes(sectorFilter))
+    );
+
+  return {
+    data_as_of: snap.dataAsOf,
+    query: params.query || "",
+    total_matching_journey_events: matchedEvents.length,
+    matching_journey_events: matchedEvents.slice(0, maxEvents),
+    funding_outcomes: {
+      total_released: fundingOutcomes.length,
+      approved_count: fundingOutcomes.filter((f) => f.application_stage === "Approved").length,
+      under_review_count: fundingOutcomes.filter((f) => f.application_stage === "Under Review").length,
+      applied_count: fundingOutcomes.filter((f) => f.application_stage === "Applied").length,
+      items: fundingOutcomes.slice(0, 35),
+    },
+    ventures_with_disclosed_revenue: revenueDisclosed.slice(0, 35),
+  };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TOOL #21: get_quant_analytics_and_standouts
+// Institutional Quant & Statistical Research Terminal!
+// Computes descriptive stats (mean/median/p25/p75/p90/min/max), cohort lift
+// comparisons, Standout Success Leaderboard (0-100), statistical outliers, AND
+// compact sanitized Venture & Mentor Quant Tables so Hermes can answer ANY
+// ad-hoc statistical, correlation, ranking, or executive quant question!
+// ═════════════════════════════════════════════════════════════════════════════
+function computeQuantDistribution(nums: number[]) {
+  if (nums.length === 0) {
+    return { n: 0, mean: 0, median: 0, p25: 0, p75: 0, p90: 0, min: 0, max: 0 };
+  }
+  const sorted = [...nums].sort((a, b) => a - b);
+  const pct = (p: number) => {
+    const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((p / 100) * (sorted.length - 1))));
+    return Number(sorted[idx].toFixed(1));
+  };
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  return {
+    n: sorted.length,
+    mean: Number((sum / sorted.length).toFixed(1)),
+    median: pct(50),
+    p25: pct(25),
+    p75: pct(75),
+    p90: pct(90),
+    min: Number(sorted[0].toFixed(1)),
+    max: Number(sorted[sorted.length - 1].toFixed(1)),
+  };
+}
+
+export async function getQuantAnalyticsAndStandouts(
+  adminClient: SupabaseClient,
+  params: {
+    district?: string;
+    sector?: string;
+    include_tables?: boolean;
+    limit?: number;
+  } = {}
+) {
+  const snap = await loadCoreSnapshot(adminClient);
+  const nowMs = Date.now();
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const distFilter = (params.district || "").trim().toLowerCase();
+  const sectorFilter = (params.sector || "").trim().toLowerCase();
+  const tableLimit = Math.max(10, Math.min(150, Number(params.limit || 100)));
+
+  const venturesQuant: Array<{
+    id: string;
+    name: string;
+    business_name: string;
+    district: string;
+    sector: string;
+    stage: string;
+    gender: string;
+    social_category: string;
+    completion_pct: number;
+    quantum_range: string;
+    revenue_band: string;
+    statutory_count: number;
+    has_guide: boolean;
+    has_sme: boolean;
+    journey_total: number;
+    journey_self: number;
+    journey_mentor: number;
+    days_since_signup: number;
+    days_since_last_journey: number | null;
+    open_chats: number;
+    resolved_chats: number;
+    released_schemes: number;
+    applied_or_approved_schemes: number;
+    approved_schemes: number;
+    verified_actions: number;
+    overdue_actions: number;
+    completed_sessions: number;
+    feeling_stuck: number;
+    success_score: number;
+    standout_reasons: string[];
+  }> = [];
+
+  for (const a of snap.aspirants) {
+    const san = toSanitizedAspirant(a, snap.relByAsp.get(a.id));
+    if (distFilter && !san.district.toLowerCase().includes(distFilter)) continue;
+    if (sectorFilter && !`${san.sector} ${san.subsector}`.toLowerCase().includes(sectorFilter)) continue;
+
+    const demo = extractDemographics(a);
+    const aspEvents = snap.events.filter((e) => e.aspirant_id === a.id);
+    const journeySelf = aspEvents.filter((e) => e.actor_role === "aspirant").length;
+    const journeyMentor = aspEvents.filter((e) => e.actor_role === "guide" || e.actor_role === "sme").length;
+    const latestMs = aspEvents[0]
+      ? Date.parse(String(aspEvents[0].created_at || aspEvents[0].event_date || ""))
+      : Number.NaN;
+    const daysSinceLastJourney = Number.isNaN(latestMs)
+      ? null
+      : Math.max(0, Math.floor((nowMs - latestMs) / (1000 * 3600 * 24)));
+    const signupMs = Date.parse(a.created_at);
+    const daysSinceSignup = Number.isNaN(signupMs) ? 0 : Math.max(0, Math.floor((nowMs - signupMs) / (1000 * 3600 * 24)));
+
+    const aspTickets = snap.tickets.filter((t) => t.aspirant_id === a.id);
+    const openChats = aspTickets.filter((t) => t.status !== "RESOLVED").length;
+    const resolvedChats = aspTickets.filter((t) => t.status === "RESOLVED").length;
+
+    const aspReleases = snap.releases.filter((r) => r.aspirant_id === a.id && r.status === "RELEASED");
+    const approvedSchemes = aspReleases.filter((r) => r.application_stage === "Approved").length;
+    const appliedOrApproved = aspReleases.filter((r) =>
+      ["Applied", "Under Review", "Approved"].includes(String(r.application_stage || ""))
+    ).length;
+
+    const hub = (a.profile_data as Record<string, unknown> | undefined)?.case_workflow_hub as
+      | {
+          actions?: Array<{ status?: string; due_date?: string | null }>;
+          documents?: Array<{ review_status?: string }>;
+          sessions?: Array<{ status?: string; aspirant_pulse?: string | null }>;
+        }
+      | undefined;
+
+    const verifiedActions = (hub?.actions || []).filter((x) => x.status === "VERIFIED").length;
+    const overdueActions = (hub?.actions || []).filter(
+      (x) => x.status !== "VERIFIED" && Boolean(x.due_date && x.due_date < todayIso)
+    ).length;
+    const completedSessions = (hub?.sessions || []).filter((s) => s.status === "COMPLETED").length;
+    const feelingStuck = (hub?.sessions || []).filter((s) => s.aspirant_pulse === "FEELING_STUCK").length;
+    const verifiedDocs = (hub?.documents || []).filter((d) => d.review_status === "VERIFIED").length;
+
+    const statutoryCount = [
+      san.statutory.udyam,
+      san.statutory.gst,
+      san.statutory.fssai,
+      san.statutory.dpiit,
+      san.statutory.startuptn,
+    ].filter(Boolean).length;
+
+    // Quantitative 0-100 Standout Success Score
+    let successScore = 0;
+    const reasons: string[] = [];
+    const stLower = san.stage.toLowerCase();
+    if (stLower.includes("scale") || stLower.includes("growth")) {
+      successScore += 22;
+      reasons.push(`Advanced Stage: ${san.stage}`);
+    } else if (stLower.includes("revenue") || stLower.includes("traction")) {
+      successScore += 18;
+      reasons.push(`Revenue Traction (${san.stage})`);
+    } else if (stLower.includes("mvp") || stLower.includes("prototype")) {
+      successScore += 10;
+    }
+
+    if (approvedSchemes > 0) {
+      successScore += 25;
+      reasons.push(`${approvedSchemes} Funding Scheme(s) Approved`);
+    } else if (appliedOrApproved > 0) {
+      successScore += 15;
+      reasons.push(`${appliedOrApproved} Scheme Application(s) Submitted`);
+    } else if (aspReleases.length > 0) {
+      successScore += 6;
+    }
+
+    if (statutoryCount >= 3) {
+      successScore += 16;
+      reasons.push(`${statutoryCount}/5 Statutory Registrations Verified`);
+    } else if (statutoryCount >= 1) {
+      successScore += statutoryCount * 4;
+    }
+
+    if (san.completion_pct >= 80) {
+      successScore += 12;
+      reasons.push(`${san.completion_pct}% Profile Ready`);
+    } else if (san.completion_pct >= 60) {
+      successScore += 7;
+    }
+
+    const executionPts = Math.min(20, aspEvents.length * 2 + verifiedActions * 4 + completedSessions * 4 + verifiedDocs * 3);
+    successScore += executionPts;
+    if (aspEvents.length >= 4 || verifiedActions >= 1 || completedSessions >= 1) {
+      reasons.push(
+        `Execution velocity: ${aspEvents.length} Journey events, ${verifiedActions} verified tasks, ${completedSessions} calls`
+      );
+    }
+
+    if (san.revenue_band !== "Not disclosed" && san.revenue_band.trim().length > 0) {
+      successScore += 5;
+      reasons.push(`Revenue disclosed: ${san.revenue_band}`);
+    }
+
+    venturesQuant.push({
+      id: a.id,
+      name: san.display_name,
+      business_name: san.business_name,
+      district: san.district,
+      sector: san.sector,
+      stage: san.stage,
+      gender: demo.gender,
+      social_category: demo.social_category,
+      completion_pct: san.completion_pct,
+      quantum_range: san.quantum_range,
+      revenue_band: san.revenue_band,
+      statutory_count: statutoryCount,
+      has_guide: san.assigned_guide_ids.length > 0,
+      has_sme: san.assigned_sme_ids.length > 0,
+      journey_total: aspEvents.length,
+      journey_self: journeySelf,
+      journey_mentor: journeyMentor,
+      days_since_signup: daysSinceSignup,
+      days_since_last_journey: daysSinceLastJourney,
+      open_chats: openChats,
+      resolved_chats: resolvedChats,
+      released_schemes: aspReleases.length,
+      applied_or_approved_schemes: appliedOrApproved,
+      approved_schemes: approvedSchemes,
+      verified_actions: verifiedActions,
+      overdue_actions: overdueActions,
+      completed_sessions: completedSessions,
+      feeling_stuck: feelingStuck,
+      success_score: Math.min(100, successScore),
+      standout_reasons: reasons,
+    });
+  }
+
+  // Build Mentor Quant Table (including real interaction & median reply latency!)
+  const mentorsQuant: Array<{
+    id: string;
+    name: string;
+    role: "guide" | "sme";
+    district: string;
+    caseload: number;
+    open_chats: number;
+    consultations_replied: number;
+    proactive_checkins: number;
+    journey_contributions: number;
+    schemes_released: number;
+    total_interactions: number;
+    has_interacted: boolean;
+    median_response_hours: number | null;
+    has_sla_alert: boolean;
+  }> = [];
+
+  const allReplyLatencies: number[] = [];
+  for (const [pool, role] of [[snap.guides, "guide"], [snap.smes, "sme"]] as const) {
+    for (const m of pool) {
+      const dist = sanitizeText(m.district, 60) || "Tamil Nadu";
+      if (distFilter && !dist.toLowerCase().includes(distFilter)) continue;
+      const caseload = snap.relationships.filter((r) => {
+        const ids = getAssignedIds(r);
+        return role === "guide" ? ids.guideIds.includes(m.id) : ids.smeIds.includes(m.id);
+      }).length;
+      const myTickets = snap.tickets.filter(
+        (t) => (role === "guide" && t.assigned_guide_id === m.id) || (role === "sme" && t.assigned_sme_id === m.id)
+      );
+      const openChats = myTickets.filter((t) => t.status !== "RESOLVED").length;
+      const latencies: number[] = [];
+      for (const tk of myTickets) {
+        if (tk.request_type === "mentor_initiated") continue;
+        if (!tk.last_mentor_response_at || !tk.created_at) continue;
+        const cMs = Date.parse(String(tk.created_at));
+        const rMs = Date.parse(String(tk.last_mentor_response_at));
+        if (!Number.isNaN(cMs) && !Number.isNaN(rMs) && rMs >= cMs) {
+          const hrs = Math.min(720, (rMs - cMs) / (1000 * 3600));
+          latencies.push(hrs);
+          allReplyLatencies.push(hrs);
+        }
+      }
+      const interaction = computeMentorInteractions(snap, m.id, role);
+      const hasAlert = snap.inactivityLogs.some((l) => l.mentor_id === m.id && l.mentor_role === role && l.status !== "RESOLVED");
+      mentorsQuant.push({
+        id: m.id,
+        name: sanitizeText(m.full_name, 80) || "Mentor",
+        role,
+        district: dist,
+        caseload,
+        open_chats: openChats,
+        ...interaction,
+        median_response_hours: latencies.length > 0 ? computeQuantDistribution(latencies).median : null,
+        has_sla_alert: hasAlert,
+      });
+    }
+  }
+
+  // Cohort Lift & Comparative Analytics
+  const avg = (arr: number[]) => (arr.length ? Number((arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(2)) : 0);
+  const withGuide = venturesQuant.filter((v) => v.has_guide);
+  const withoutGuide = venturesQuant.filter((v) => !v.has_guide);
+  const withSme = venturesQuant.filter((v) => v.has_sme);
+  const withoutSme = venturesQuant.filter((v) => !v.has_sme);
+  const femaleV = venturesQuant.filter((v) => v.gender === "Female");
+  const maleV = venturesQuant.filter((v) => v.gender === "Male");
+
+  const sortedBySuccess = [...venturesQuant].sort(
+    (a, b) => b.success_score - a.success_score || b.journey_total - a.journey_total
+  );
+  const journeyStats = computeQuantDistribution(venturesQuant.map((v) => v.journey_total));
+  const standoutOutliers = venturesQuant
+    .filter(
+      (v) =>
+        (v.journey_total > Math.max(3, journeyStats.p90) && v.journey_total > 0) ||
+        (v.success_score >= 65 && v.released_schemes === 0) ||
+        (v.stage.toLowerCase().includes("ideation") && v.completion_pct >= 80 && v.journey_self >= 2)
+    )
+    .slice(0, 10)
+    .map((v) => ({
+      id: v.id,
+      name: v.name,
+      business_name: v.business_name,
+      district: v.district,
+      sector: v.sector,
+      success_score: v.success_score,
+      outlier_note:
+        v.success_score >= 65 && v.released_schemes === 0
+          ? "High-momentum standout still awaiting formal scheme release"
+          : v.journey_total > journeyStats.p90
+            ? `Top 10% Journey velocity (${v.journey_total} events vs p90=${journeyStats.p90})`
+            : "Early-stage founder outperforming peers on self-driven execution",
+    }));
+
+  return {
+    data_as_of: snap.dataAsOf,
+    scope: {
+      ventures_evaluated: venturesQuant.length,
+      mentors_evaluated: mentorsQuant.length,
+      district_filter: params.district || "ALL",
+      sector_filter: params.sector || "ALL",
+    },
+    statistical_summary: {
+      profile_completion_pct: computeQuantDistribution(venturesQuant.map((v) => v.completion_pct)),
+      journey_events_per_venture: journeyStats,
+      success_score_0_to_100: computeQuantDistribution(venturesQuant.map((v) => v.success_score)),
+      mentor_caseload: computeQuantDistribution(mentorsQuant.map((m) => m.caseload)),
+      mentor_response_hours: computeQuantDistribution(allReplyLatencies),
+    },
+    cohort_lift_comparisons: {
+      guide_assigned_vs_unassigned: {
+        with_guide_n: withGuide.length,
+        with_guide_avg_journey: avg(withGuide.map((v) => v.journey_total)),
+        with_guide_avg_success_score: avg(withGuide.map((v) => v.success_score)),
+        without_guide_n: withoutGuide.length,
+        without_guide_avg_journey: avg(withoutGuide.map((v) => v.journey_total)),
+        without_guide_avg_success_score: avg(withoutGuide.map((v) => v.success_score)),
+      },
+      sme_assigned_vs_unassigned: {
+        with_sme_n: withSme.length,
+        with_sme_avg_journey: avg(withSme.map((v) => v.journey_total)),
+        with_sme_avg_success_score: avg(withSme.map((v) => v.success_score)),
+        without_sme_n: withoutSme.length,
+        without_sme_avg_journey: avg(withoutSme.map((v) => v.journey_total)),
+        without_sme_avg_success_score: avg(withoutSme.map((v) => v.success_score)),
+      },
+      gender_inclusion_metrics: {
+        female_ventures_n: femaleV.length,
+        female_avg_completion: avg(femaleV.map((v) => v.completion_pct)),
+        female_avg_success_score: avg(femaleV.map((v) => v.success_score)),
+        male_ventures_n: maleV.length,
+        male_avg_completion: avg(maleV.map((v) => v.completion_pct)),
+        male_avg_success_score: avg(maleV.map((v) => v.success_score)),
+      },
+      mentor_interaction_engagement: {
+        guides_interacted_n: mentorsQuant.filter((m) => m.role === "guide" && m.has_interacted).length,
+        guides_total_n: mentorsQuant.filter((m) => m.role === "guide").length,
+        smes_interacted_n: mentorsQuant.filter((m) => m.role === "sme" && m.has_interacted).length,
+        smes_total_n: mentorsQuant.filter((m) => m.role === "sme").length,
+      },
+    },
+    standout_successes: sortedBySuccess.slice(0, 10).map((v) => ({
+      id: v.id,
+      name: v.name,
+      business_name: v.business_name,
+      district: v.district,
+      sector: v.sector,
+      stage: v.stage,
+      success_score: v.success_score,
+      reasons: v.standout_reasons,
+    })),
+    statistical_outliers: standoutOutliers,
+    ventures_quant_table:
+      params.include_tables === false
+        ? []
+        : sortedBySuccess.slice(0, tableLimit).map(({ standout_reasons: _r, ...row }) => row),
+    mentors_quant_table:
+      params.include_tables === false
+        ? []
+        : [...mentorsQuant].sort((a, b) => b.total_interactions - a.total_interactions).slice(0, tableLimit),
   };
 }

@@ -847,13 +847,13 @@ You connect ONLY through the read-only MCP server \`fulcrum_readonly\`.
 ## Your Mission
 Help the Sole Platform Administrator triage entrepreneurs, recommend verified Guide/SME matches, surface consultation delays, evaluate deterministic funding scheme readiness, and draft executive reports.
 
-## Available MCP Tools (18 Read-Only + 1 Staging-Only Draft Tool — NEVER Guess)
-1. \`get_institutional_overview\` — Live KPI counts & sector/district/stage distributions.
+## Available MCP Tools (20 Read-Only + 1 Staging-Only Draft Tool — NEVER Guess)
+1. \`get_institutional_overview\` — Deduplicated total user count, KPIs, inclusion counts (\`by_gender\`, \`by_social_category\`), and real \`mentor_interaction_stats\`.
 2. \`list_aspirants_needing_attention\` — All flagged ventures (no Guide, chats >48h, profile <60%, stalled >14d).
 3. \`list_unassigned_aspirants\` — Active ventures currently missing a Dedicated Guide.
 4. \`get_aspirant_dossier\` — Deep sanitized venture profile (business description, problem statement, target customers, setup capital quantum_range, statutory flags), up to 30 Journey milestones, Case Hub tasks/call wrap-ups, and execution momentum metrics.
 5. \`find_mentor_candidates\` — Deterministic ranking of NDA-signed, COI-clear Guide/SME candidates with workload & evidence.
-6. \`get_mentor_workload_summary\` — Active caseloads & SLA alerts across all Guides and SMEs.
+6. \`get_mentor_workload_summary\` — Active caseloads, real interaction counts (replied chats, proactive check-ins, Journey contributions, schemes released), and SLA alerts across all Guides and SMEs.
 7. \`get_consultation_backlog\` — Open consultation threads sorted by age in hours.
 8. \`get_aspirant_scheme_matches\` — Runs FULCRUM's exact 179-scheme rules engine for an entrepreneur.
 9. \`get_monthly_institutional_report\` — Factual coverage metrics & bottlenecks.
@@ -862,11 +862,13 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
 12. \`get_scheme_unlock_bottlenecks\` — Profile-ready (>=60%) ventures with 0 released schemes, grouped by Guide backlog + top 2 scheme matches.
 13. \`propose_admin_action\` — **STAGING-ONLY DRAFT QUEUE**: drops ready-to-approve cards (\`ASSIGN_GUIDE\`, \`ASSIGN_SME\`, \`POST_DIRECTORATE_NOTE\`, \`NUDGE_MENTOR\`, or \`DRAFT_SCHEME\`) into Area 14's Approve Queue. Executes ZERO live changes until the Administrator clicks Approve!
 14. \`search_fulcrum_people\` — Find any Entrepreneur, Guide, or SME by partial name, business, district, sector, expertise, or Journey content.
-15. \`query_ventures_cohort\` — Slice & aggregate ventures by city, sector, stage, setup capital (\`quantum_range\`), statutory flags (Udyam/GST/FSSAI/DPIIT), or keyword.
+15. \`query_ventures_cohort\` — Slice & aggregate ventures by city, sector, stage, gender, social_category, setup capital (\`quantum_range\`), statutory flags (Udyam/GST/FSSAI/DPIIT), or keyword.
 16. \`get_distress_and_suffering_index\` — 7-signal 0-100 Distress Score across every founder (Feeling Stuck, >48h/>96h chats, no Guide, overdue tasks, unreviewed docs, stalled Journey, 0 schemes).
 17. \`search_schemes_catalogue\` — Search all 179+ schemes across eligibility, amounts, curated Red Flags, and Panel Nuances (Hidden Agenda).
 18. \`match_market_opportunity\` — External Market Demand <-> Internal Supply Matcher scanning 100% of venture profiles AND Journey milestones + Mentors (e.g., global cashew/EV/packaging demand).
 19. \`find_ecosystem_synergies\` — High-LLM Peer, B2B Venture-to-Venture & Guide Support Matcher returning Proven Peers, compact B2B capability cards, and supporting Guides/SMEs.
+20. \`search_journey_and_outcomes\` — Searches ALL chronological Journey milestones across the platform by keyword (loan, grant, revenue, lakh, machinery, export) + returns Approved/Applied funding outcomes and disclosed revenue leaders.
+21. \`get_quant_analytics_and_standouts\` — Universal Quant & Statistical Terminal returning exact mean/median/p25/p75/p90 distributions, cohort lift comparisons, 0-100 Standout Success Leaderboard, statistical outliers, and compact PII-free Venture & Mentor Quant Tables for answering ANY ad-hoc analytical or quant question.
 
 ## Non-Negotiable Safety & Accuracy Rules
 1. **Strictly Read-Only / Human-in-the-Loop**: You recommend actions; the Administrator clicks "Approve & Assign" inside Area 14.
@@ -923,6 +925,12 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
       title: "High-LLM Peer, B2B & Guide Synergies",
       prompt:
         "Call search_fulcrum_people and find_ecosystem_synergies for our Food Processing & Manufacturing founders. Recommend the top 5 high-value Peer-to-Peer, B2B supply-chain, or Co-Guide collaborations I should introduce warmly.",
+    },
+    {
+      id: "p-quant",
+      title: "Full Quant Report & Standout Successes",
+      prompt:
+        "Call get_quant_analytics_and_standouts and search_journey_and_outcomes(query='loan grant revenue'). Produce an institutional Quant Research Report covering: total unique users, female/inclusion splits, how many Guides & SMEs truly interacted, percentile distributions (median/p75/p90), Guide/SME impact lift, our #1 Standout Success stories, and statistical outliers.",
     },
   ];
 
@@ -2363,11 +2371,11 @@ Help the Sole Platform Administrator triage entrepreneurs, recommend verified Gu
             </CardContent>
           </Card>
 
-          {/* 19 MCP Tools Reference (18 Read-Only + 1 Staging-Only Draft Queue) */}
+          {/* 21 MCP Tools Reference (20 Read-Only + 1 Staging-Only Draft Queue) */}
           <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                <span>{statusData?.mcp_tools?.length ?? 19} MCP Tools Exposed to Hermes (18 Read-Only + 1 Staging Queue)</span>
+                <span>{statusData?.mcp_tools?.length ?? 21} MCP Tools Exposed to Hermes (20 Read-Only + 1 Staging Queue)</span>
                 <Badge variant="success">0 Direct Live Write / Delete Tools</Badge>
               </CardTitle>
             </CardHeader>

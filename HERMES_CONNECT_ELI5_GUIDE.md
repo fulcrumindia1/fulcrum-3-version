@@ -29,7 +29,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 ┌─────────────────────────────────────┐
 │   CLOUDFLARE WORKER (FULCRUM 3.0)   │
 │   • Checks HERMES_READ_KEY          │
-│   • 18 Read-Only + 1 Draft Queue    │
+│   • 20 Read-Only + 1 Draft Queue    │
 │   • Strips emails, phones, photos,  │
 │     complaints & private notes      │
 └──────────────────┬──────────────────┘
@@ -46,7 +46,7 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ### Three Huge Things to Understand First (ELI5)
 1. **One-Way Outbound Only (Zero Open Ports):** Your personal computer calls Cloudflare over normal HTTPS—just like opening a website. Cloudflare **never** reaches back into your laptop. You need **zero VPNs, zero tunnels, and zero router port-forwarding**.
-2. **Hermes Can NEVER Mutate Live Records Directly:** There are **18 strictly read-only tools** plus **1 staging-only draft tool (`propose_admin_action`)** behind `/api/v1/mcp/hermes`, and **0 direct live write/delete tools**. Even when Hermes proposes a Guide assignment, overdue note, mentor nudge, or newly discovered government scheme, it lands strictly as a **`PENDING` draft card** in **Area 14 → Approve Queue**. Nothing touches a real entrepreneur, mentor, or database record until **you** click **Approve & Execute** (or **Approve Selected**).
+2. **Hermes Can NEVER Mutate Live Records Directly:** There are **20 strictly read-only tools** plus **1 staging-only draft tool (`propose_admin_action`)** behind `/api/v1/mcp/hermes`, and **0 direct live write/delete tools**. Even when Hermes proposes a Guide assignment, overdue note, mentor nudge, or newly discovered government scheme, it lands strictly as a **`PENDING` draft card** in **Area 14 → Approve Queue**. Nothing touches a real entrepreneur, mentor, or database record until **you** click **Approve & Execute** (or **Approve Selected**).
 3. **Hard Privacy Wall:** Before any JSON leaves Cloudflare to Hermes, FULCRUM automatically strips:
    - Personal emails & phone numbers (PII)
    - Private entrepreneur & mentor photographs
@@ -58,13 +58,13 @@ Instead of giving Hermes your master bank-manager password (dangerous!) or makin
 
 ---
 
-## 2. What All 19 MCP Tools Do (Hermes's Superpowers)
+## 2. What All 21 MCP Tools Do (Hermes's Superpowers)
 
-Once connected, Hermes automatically discovers these exact 19 tools from FULCRUM (18 strictly read-only + 1 staging-only draft card tool):
+Once connected, Hermes automatically discovers these exact 21 tools from FULCRUM (20 strictly read-only + 1 staging-only draft card tool):
 
 | # | Tool Name | What Question It Answers (ELI5) |
 |---|---|---|
-| 1 | `get_institutional_overview` | *"Give me our live dashboard KPIs: active ventures, unassigned founders, NDA Guides/SMEs, open chats, and sector/district breakdown."* |
+| 1 | `get_institutional_overview` | *"How many unique users, female/SC-ST founders, NDA Guides/SMEs, and how many Guides/SMEs actually interacted with aspirants?"* |
 | 2 | `list_aspirants_needing_attention` | *"Who needs urgent help right now (no Guide, chat waiting >48h, profile <60%, stalled >14d, or ready for schemes)?"* |
 | 3 | `list_unassigned_aspirants` | *"List every active entrepreneur who still doesn't have a Dedicated Guide."* |
 | 4 | `get_aspirant_dossier` | *"Pull up everything sanitized about Entrepreneur X: full business profile, problem statement, setup capital range, up to 30 Journey milestones, Case Hub tasks/call wrap-ups, assigned mentors, and execution momentum for mindset analysis."* |
@@ -83,6 +83,8 @@ Once connected, Hermes automatically discovers these exact 19 tools from FULCRUM
 | 17 | `search_schemes_catalogue` | *"Search all 179+ schemes across eligibility, amounts, curated Red Flags, and Panel Nuances (Hidden Agenda)."* |
 | 18 | `match_market_opportunity` | *"Global cashew / EV / solar / packaging demand is rising — scan all profiles AND Journey milestones to find Direct Suppliers, Adjacent Capable Ventures, Internal Buyers/Demand, missing licences, and matching SMEs!"* |
 | 19 | `find_ecosystem_synergies` | *"High-LLM Peer, B2B & Guide Support Matcher: who in FULCRUM already cleared FSSAI/funding to help Pravin, which B2B ventures complement each other, and which Guide/SME supports a founder or fellow Guide?"* |
+| 20 | `search_journey_and_outcomes` | *"Which aspirant earned revenue, got a loan/grant approved, or mentioned machinery costs / lakhs / crores in their Journey?"* |
+| 21 | `get_quant_analytics_and_standouts` | *"Give me a full Quant / Statistical Report (mean/median/p75/p90, Guide/SME lift, inclusion stats, Top Standout Successes, outliers, and full PII-free venture & mentor quant tables for ANY ad-hoc question!)"* |
 
 ---
 
