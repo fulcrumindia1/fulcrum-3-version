@@ -1,18 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
-    <loc>https://fulcrumindia.online/</loc>
+    <loc>https://dev.fulcrumindia.online/</loc>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://dev.fulcrumindia.online/og-card.png</image:loc>
+      <image:title>Fulcrum-India — Every Entrepreneur Deserves Guidance</image:title>
+      <image:caption>Operating system for Indian MSMEs: NDA-verified mentorship, 179+ government schemes, and Venture Journey Spine.</image:caption>
+    </image:image>
   </url>
   <url>
-    <loc>https://fulcrumindia.online/privacy</loc>
+    <loc>https://dev.fulcrumindia.online/signup</loc>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://fulcrumindia.online/terms</loc>
+    <loc>https://dev.fulcrumindia.online/login</loc>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dev.fulcrumindia.online/privacy</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://dev.fulcrumindia.online/terms</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://dev.fulcrumindia.online/llms.txt</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>
 </urlset>

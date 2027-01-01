@@ -1,7 +1,7 @@
 {
-  "name": "Fulcrum-India",
-  "short_name": "Fulcrum",
-  "description": "Fulcrum-India helps entrepreneurs build their profile, connect with guidance, discover relevant government schemes, and track their entrepreneurial journey.",
+  "name": "Fulcrum-India — Entrepreneur Mentorship & MSME Schemes",
+  "short_name": "Fulcrum-India",
+  "description": "Operating system for Indian MSMEs: 1-on-1 NDA-verified Guides & Domain SMEs, 179+ deterministic government schemes, private Case Vault, and Venture Journey Spine.",
   "start_url": "/",
   "id": "/",
   "scope": "/",
@@ -12,7 +12,8 @@
   "categories": [
     "business",
     "finance",
-    "productivity"
+    "productivity",
+    "education"
   ],
   "lang": "en-IN",
   "icons": [
@@ -33,6 +34,22 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Register Venture",
+      "short_name": "Register",
+      "description": "Create your free Entrepreneur account on Fulcrum-India",
+      "url": "/signup",
+      "icons": [{ "src": "/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Sign In",
+      "short_name": "Sign In",
+      "description": "Sign in to your Fulcrum-India workspace",
+      "url": "/login",
+      "icons": [{ "src": "/icon-192x192.png", "sizes": "192x192" }]
     }
   ]
 }

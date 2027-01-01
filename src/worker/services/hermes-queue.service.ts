@@ -57,6 +57,8 @@ export interface HermesActionProposal {
 
 const MAX_PENDING_PROPOSALS = 200;
 const MAX_FALLBACK_STORED = 250;
+// Prompt-injection / spam circuit breaker: cap external MCP proposals at 25 new cards/hour
+const MAX_MCP_PROPOSALS_PER_HOUR = 25;
 
 function scrubProposalText(val: unknown, maxLen: number): string {
   const s = String(val ?? "")
@@ -313,6 +315,25 @@ export async function proposeHermesAdminAction(
       throw new AppError(429, "QUEUE_FULL", `Draft queue reached ${MAX_PENDING_PROPOSALS} pending items. Review or clear pending items first.`);
     }
 
+    if (source === "hermes_mcp") {
+      const oneHourAgoMs = Date.now() - 60 * 60 * 1000;
+      const { data: recentMcpRows } = await adminClient
+        .from("hermes_action_queue")
+        .select("created_at")
+        .eq("source", "hermes_mcp")
+        .limit(MAX_PENDING_PROPOSALS);
+      const recentMcpCount = ((recentMcpRows || []) as Array<{ created_at?: string }>).filter(
+        (r) => r.created_at && Date.parse(r.created_at) >= oneHourAgoMs
+      ).length;
+      if (recentMcpCount >= MAX_MCP_PROPOSALS_PER_HOUR) {
+        throw new AppError(
+          429,
+          "MCP_PROPOSAL_RATE_CAP",
+          `Hermes MCP proposal cap reached (${MAX_MCP_PROPOSALS_PER_HOUR}/hour). Review existing drafts in Area 14 before queuing more.`
+        );
+      }
+    }
+
     const { data: inserted, error: insErr } = await adminClient
       .from("hermes_action_queue")
       .insert(cleanProposal)
@@ -351,6 +372,19 @@ export async function proposeHermesAdminAction(
   const pendingCount = fb.items.filter((i) => i.status === "PENDING").length;
   if (pendingCount >= MAX_PENDING_PROPOSALS) {
     throw new AppError(429, "QUEUE_FULL", `Draft queue reached ${MAX_PENDING_PROPOSALS} pending items. Review or clear pending items first.`);
+  }
+  if (source === "hermes_mcp") {
+    const oneHourAgoMs = Date.now() - 60 * 60 * 1000;
+    const recentMcpCount = fb.items.filter(
+      (i) => i.source === "hermes_mcp" && Date.parse(i.created_at) >= oneHourAgoMs
+    ).length;
+    if (recentMcpCount >= MAX_MCP_PROPOSALS_PER_HOUR) {
+      throw new AppError(
+        429,
+        "MCP_PROPOSAL_RATE_CAP",
+        `Hermes MCP proposal cap reached (${MAX_MCP_PROPOSALS_PER_HOUR}/hour). Review existing drafts in Area 14 before queuing more.`
+      );
+    }
   }
 
   await writeFallbackQueue(adminClient, fb.adminId, fb.profileData, [cleanProposal, ...fb.items]);

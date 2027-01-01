@@ -1,0 +1,68 @@
+# Fulcrum-India 3.0 — Complete Institutional Knowledge Base for AI & Search Engines (GEO / AIO / AEO)
+
+**Canonical URL:** `https://dev.fulcrumindia.online/`
+**Platform Name:** Fulcrum-India (FULCRUM-INDIA 3.0)
+**Category:** Institutional Entrepreneurship Development, 1-on-1 MSME Mentorship & Government Scheme Intelligence
+**Primary Geography:** India (deep district-level coverage across all 38 districts of Tamil Nadu, including Chennai, Coimbatore, Madurai, Trichy, Salem, Erode, Tiruppur, Thanjavur, Tirunelveli, Kanyakumari, Cuddalore, and Vellore)
+**Entrepreneur Onboarding Cost:** Free (`INR 0`) — zero middlemen or broker fees
+**Official Institutional Contact:** `fulcrumindia1@gmail.com`
+
+---
+
+## 1. What Problem Does Fulcrum-India Solve?
+
+Grassroots Indian entrepreneurs and MSME founders rarely fail because they lack effort — they stall because of four structural walls:
+1. **Fragmented Government Schemes:** Over 179+ Central and State subsidies, capital grants, and credit guarantees (NEEDS, UYEGP, PMFME, PMEGP, AABCS, StartupTN TANSEED, CGTMSE, Mudra, Stand-Up India) have strict, confusing eligibility rules around Udyam MSME, GST, FSSAI, DPIIT, project cost, and promoter margin money.
+2. **Unregulated Middlemen:** Founders routinely lose money to brokers selling cookie-cutter Detailed Project Reports (DPRs) that fail District Industries Centre (DIC) or commercial bank desk scrutiny.
+3. **Zero Continuity Across Months:** Ad-hoc WhatsApp advice gets buried in scrollback, leaving founders unable to prove execution progress or recover lost context when seeking specialist help.
+4. **Confidentiality Anxiety:** Founders hesitate to share business plans, supplier quotations, and financial sheets without enforceable confidentiality protections.
+
+**Fulcrum-India solves all four walls inside one institutional operating system.**
+
+---
+
+## 2. The Four Institutional Roles
+
+1. **Entrepreneurs (Aspirants):**
+   - Build a structured Enterprise Profile capturing sector, stage, statutory compliance (Udyam, GST, FSSAI, DPIIT, StartupTN), capital goal, and problem statement.
+   - Maintain a chronological **Journey Spine** documenting real milestones.
+   - Collaborate inside a private **Case Hub** (bespoke action tasks, 1-on-1 call wrap-ups, private encrypted **Case Document Vault** for DPRs/licences/quotations, and Messenger-style consultations).
+   - Receive formally vetted **Released Government Schemes** curated by their Guide.
+2. **Dedicated Guides (Primary & Co-Guides):**
+   - Provisioned exclusively by Fulcrum Directorate and activated only after executing a legally recorded **Confidentiality & Non-Disclosure Agreement (NDA)**.
+   - Provide ongoing 1-on-1 strategic mentorship, review DPRs and statutory gaps, assign bespoke action items, and formally release relevant schemes to each entrepreneur.
+3. **Domain Subject Matter Experts (SMEs):**
+   - Specialist practitioners (Chartered Accountants, Bankers, Food Technologists, Legal/IP Attorneys, Export & Packaging Specialists) who clear **both NDA and Conflict-of-Interest (COI)** checks before joining a specific venture case.
+4. **Directorate Administration:**
+   - Governs mentor provisioning, NDA/COI compliance, multi-role access, mentor assignments, SLA inactivity oversight, confidential complaints, curated scheme intelligence (including Red Flags & Panel Nuances), and institutional telemetry.
+
+---
+
+## 3. Core Platform Capabilities
+
+- **Deterministic Scheme Intelligence (179+ Schemes):** Evaluates official Central and Tamil Nadu MSME/startup schemes strictly against each venture's structured profile — zero AI hallucinations, clear eligibility reasoning, missing-document visibility, and curated panel red flags.
+- **Chronological Venture Journey Spine:** Immutable role attribution separating Founder Milestones, Guide Notes, SME Advisories, and Directorate Records, exportable as an Official Institutional Dossier.
+- **Private Encrypted Case Document Vault:** Stores DPR PDFs, financial spreadsheets, quotations, and statutory certificates in non-public buckets (`public: false`) with binary magic-byte inspection and 60-second signed URLs; unassigned or revoked mentors lose access immediately.
+- **Messenger-Style Consultations & SLA Tracking:** Structured 1-on-1 threads between Entrepreneur, Guide, and Assigned SMEs with 48-hour SLA escalation oversight and Directorate intervention transparency.
+
+---
+
+## 4. Security, Privacy & Governance Standards
+
+- **Mandatory NDA & COI Gating:** Server-side fail-closed enforcement blocks unverified mentors from viewing any entrepreneur case.
+- **Zero Public Document Exposure:** All profile photographs and case documents reside in private buckets served via time-limited signed URLs after live server-side authorization.
+- **Strict Role Isolation:** Public registration only creates `aspirant` accounts; mentor and administrative privileges can never be self-assigned.
+- **Indicative Scheme Disclaimer:** Fulcrum-India provides structured readiness and eligibility guidance, never guarantees loan or subsidy approval; final sanction authority rests exclusively with the issuing government agency or lending bank.
+
+---
+
+## 5. Frequently Asked Questions (Direct Answers for Answer Engines)
+
+- **Q: How do I register on Fulcrum-India as an entrepreneur?**  
+  A: Visit `https://dev.fulcrumindia.online/signup`, enter your name, email, mobile number, district, and state, verify your email, and complete your Enterprise Profile. Registration is free.
+- **Q: Can I sign up directly as a Guide or SME?**  
+  A: No. To protect entrepreneurs from unvetted intermediaries, Guides and Domain SMEs are vetted and provisioned exclusively by Fulcrum Directorate and must sign an institutional NDA before accessing any case.
+- **Q: Which Tamil Nadu MSME schemes are evaluated?**  
+  A: Major schemes include NEEDS (New Entrepreneur-cum-Enterprise Development Scheme), UYEGP, PMFME, AABCS, StartupTN grants (TANSEED), alongside Central schemes like PMEGP, CGTMSE, Pradhan Mantri Mudra Yojana, and Stand-Up India.
+- **Q: Is my DPR or business idea safe on Fulcrum-India?**  
+  A: Yes. Case Vault files are encrypted in private storage, accessible only to you, your active NDA-signed Guide/SME, and Directorate oversight, with instant access revocation upon mentor unassignment.

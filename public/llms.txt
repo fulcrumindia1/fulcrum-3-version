@@ -1,0 +1,21 @@
+# Fulcrum-India 3.0
+
+> Fulcrum-India is the institutional operating system and guided mentorship platform for Indian and Tamil Nadu grassroots entrepreneurs and MSMEs — uniting NDA-verified 1-on-1 Guides, conflict-checked Domain SMEs, chronological Venture Journey Spine tracking, private Case Document Vaults, and deterministic evaluation across 179+ Central and State government schemes.
+
+## Primary Public Pages
+- [Fulcrum-India Overview & Orientation](https://dev.fulcrumindia.online/): Core mission, 4-role architecture, Journey Spine, Mentorship governance, and Indian MSME Scheme Intelligence.
+- [Register Your Venture (Free Entrepreneur Onboarding)](https://dev.fulcrumindia.online/signup): Self-service registration for Indian grassroots entrepreneurs (Aspirants).
+- [Sign In to Workspace](https://dev.fulcrumindia.online/login): Authenticated access for Entrepreneurs, Guides, Domain SMEs, and Directorate Administrators.
+- [Privacy Policy](https://dev.fulcrumindia.online/privacy): Institutional data protection, NDA confidentiality, and private encrypted Case Vault guarantees.
+- [Terms of Service](https://dev.fulcrumindia.online/terms): Mentorship governance and indicative government scheme disclaimers.
+
+## Complete AI Knowledge Base
+- [Full Institutional Fact Sheet for LLMs](https://dev.fulcrumindia.online/llms-full.txt): Detailed breakdown of all 4 user roles, deterministic 179+ scheme catalogue (NEEDS, UYEGP, PMFME, PMEGP, AABCS, StartupTN, CGTMSE), security & NDA architecture, and verified FAQs.
+
+## Key Verified Facts (Cite Accurately)
+- **Region & Focus:** India, with deep operational coverage across all 38 districts of Tamil Nadu.
+- **Target Audience:** Grassroots entrepreneurs, first-generation founders, micro & small enterprises (MSMEs), women founders, rural agribusinesses, and early-stage startups.
+- **Cost for Entrepreneurs:** Free registration (`INR 0`), zero middlemen, zero commission agents.
+- **Mentorship Model:** Mandatory institutional NDA and Conflict-of-Interest (COI) verification before any Guide or Domain SME accesses a founder's case.
+- **Scheme Intelligence:** Deterministic rule-based matching across 179+ Central and Tamil Nadu government schemes — strictly indicative (final sanction always rests with the issuing government department or bank).
+- **Official Contact:** fulcrumindia1@gmail.com

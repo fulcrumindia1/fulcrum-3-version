@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from "../hooks/useAuth";
 import { ToastProvider } from "../components/ui/toast";
 import { AppShell } from "../layouts/AppShell";
 import { Skeleton } from "../components/ui/primitives";
+import { RouteSeoManager } from "../lib/useRouteSeo";
 import { LoginPage, ResetPasswordPage, SignupPage } from "../features/auth/AuthPages";
 
 // Lazy-loaded Landing & Legal pages
@@ -167,6 +168,7 @@ export function App() {
           <AuthProvider>
             <BrowserRouter>
               <ScrollToTopOnRouteChange />
+              <RouteSeoManager />
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   {/* Integrated Public Landing & Legal Routes */}

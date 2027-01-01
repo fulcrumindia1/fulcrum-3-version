@@ -31,6 +31,7 @@ export interface WorkerEnv {
   APP_BASE_URL?: string;
   SOLE_ADMIN_EMAIL?: string;
   SOLE_ADMIN_UUID?: string;
+  TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   CRON_SECRET?: string;
   // Dedicated revocable read-only secret for personal-PC Hermes Agent MCP access
@@ -41,6 +42,7 @@ export interface WorkerEnv {
   FULCRUM_QUEUE?: Queue<QueueJobMessage>;
   BROWSER?: Fetcher;
   AUTH_RATE_LIMITER?: RateLimitBinding;
+  MCP_RATE_LIMITER?: RateLimitBinding;
 }
 
 export interface VerifiedActor {

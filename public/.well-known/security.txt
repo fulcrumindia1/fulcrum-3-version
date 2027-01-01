@@ -1,0 +1,6 @@
+# Fulcrum-India 3.0 Responsible Vulnerability Disclosure (RFC 9116)
+Contact: mailto:fulcrumindia1@gmail.com
+Expires: 2028-01-01T00:00:00.000Z
+Preferred-Languages: en, ta
+Canonical: https://dev.fulcrumindia.online/.well-known/security.txt
+Policy: https://dev.fulcrumindia.online/privacy

@@ -1,4 +1,68 @@
+# FULCRUM-INDIA 3.0 — Search, Answer & Generative Engine Crawler Policy (SEO / AEO / GEO / AIO)
+# Public pages & AI knowledge summaries are welcomed; private authenticated workspaces & APIs are strictly disallowed.
+
 User-agent: *
 Allow: /
+Allow: /signup
+Allow: /login
+Allow: /privacy
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /og-card.png
+Allow: /twitter-card.png
+Allow: /og-square.png
+Disallow: /api/
+Disallow: /admin
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /journey
+Disallow: /case-hub
+Disallow: /mentors
+Disallow: /schemes
+Disallow: /consultations
+Disallow: /notifications
+Disallow: /guide
+Disallow: /guide/
+Disallow: /sme
+Disallow: /sme/
+Disallow: /reset-password
 
-Sitemap: https://fulcrumindia.online/sitemap.xml
+# Explicit welcome for AI Search & Answer Engines (GEO / AEO / AIO)
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /admin
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /admin
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /admin
+
+Sitemap: https://dev.fulcrumindia.online/sitemap.xml

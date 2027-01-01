@@ -559,4 +559,87 @@ describe("Security & Isolation Regression Suite (All 18 Mandatory Cases)", () =>
     });
     expect(pct).toBe(100);
   });
+
+  it("19-21: Enforces CSRF Origin/Sec-Fetch-Site guard, Turnstile config discovery, and edge rate limiters (429)", async () => {
+    // 19. Cross-site POST to cookie-auth endpoint is strictly blocked with 403
+    const crossSiteRes = await app.request(
+      "/api/v1/auth/login",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Sec-Fetch-Site": "cross-site",
+          Origin: "https://evil-attacker.example",
+        },
+        body: JSON.stringify({ email: "a@b.com", password: "password123" }),
+      },
+      { APP_ENV: "production", APP_BASE_URL: "https://dev.fulcrumindia.online" } as never
+    );
+    expect(crossSiteRes.status).toBe(403);
+
+    const badOriginRes = await app.request(
+      "/api/v1/auth/login",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://evil-attacker.example",
+        },
+        body: JSON.stringify({ email: "a@b.com", password: "password123" }),
+      },
+      { APP_ENV: "production", APP_BASE_URL: "https://dev.fulcrumindia.online" } as never
+    );
+    expect(badOriginRes.status).toBe(403);
+
+    // 20. /api/v1/auth/config reports Turnstile status safely without leaking TURNSTILE_SECRET_KEY
+    const cfgOffRes = await app.request("/api/v1/auth/config", {}, {} as never);
+    expect(cfgOffRes.status).toBe(200);
+    const cfgOff = (await cfgOffRes.json()) as { data: { turnstile_enabled: boolean; turnstile_site_key: string | null } };
+    expect(cfgOff.data.turnstile_enabled).toBe(false);
+    expect(cfgOff.data.turnstile_site_key).toBeNull();
+
+    const cfgOnRes = await app.request(
+      "/api/v1/auth/config",
+      {},
+      { TURNSTILE_SITE_KEY: "0x4AAAAAAA_PUBLIC", TURNSTILE_SECRET_KEY: "0x4AAAAAAA_SECRET" } as never
+    );
+    expect(cfgOnRes.status).toBe(200);
+    const cfgOnText = await cfgOnRes.text();
+    expect(cfgOnText).not.toContain("0x4AAAAAAA_SECRET");
+    const cfgOn = JSON.parse(cfgOnText) as { data: { turnstile_enabled: boolean; turnstile_site_key: string } };
+    expect(cfgOn.data.turnstile_enabled).toBe(true);
+    expect(cfgOn.data.turnstile_site_key).toBe("0x4AAAAAAA_PUBLIC");
+
+    // 21. Edge rate-limiter bindings return 429 on auth & MCP endpoints
+    const blockedLimiter = { limit: async () => ({ success: false }) };
+    const authRlRes = await app.request(
+      "/api/v1/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "https://dev.fulcrumindia.online" },
+        body: JSON.stringify({ email: "a@b.com", password: "password123" }),
+      },
+      {
+        APP_ENV: "production",
+        APP_BASE_URL: "https://dev.fulcrumindia.online",
+        AUTH_RATE_LIMITER: blockedLimiter,
+      } as never
+    );
+    expect(authRlRes.status).toBe(429);
+
+    const mcpRlRes = await app.request(
+      "/api/v1/mcp/hermes",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer test-key" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+      },
+      {
+        APP_ENV: "production",
+        HERMES_READ_KEY: "test-key",
+        MCP_RATE_LIMITER: blockedLimiter,
+      } as never
+    );
+    expect(mcpRlRes.status).toBe(429);
+  });
 });

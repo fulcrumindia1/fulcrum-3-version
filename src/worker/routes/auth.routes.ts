@@ -71,6 +71,16 @@ function setSessionCookies(
   }
 }
 
+// GET /api/v1/auth/config (Public non-secret client capability flags, e.g. Turnstile anti-bot)
+authRoutes.get("/config", (c) => {
+  const siteKey = (c.env.TURNSTILE_SITE_KEY || "").trim();
+  const secretSet = Boolean((c.env.TURNSTILE_SECRET_KEY || "").trim());
+  return ok(c, {
+    turnstile_enabled: Boolean(siteKey && secretSet),
+    turnstile_site_key: siteKey && secretSet ? siteKey : null,
+  });
+});
+
 // POST /api/v1/auth/login
 authRoutes.post("/login", applyAuthRateLimit, async (c) => {
   const body = await parseJsonBody(c, loginSchema);
@@ -83,7 +93,9 @@ authRoutes.post("/login", applyAuthRateLimit, async (c) => {
   });
 
   if (error || !data.session || !data.user) {
-    throw new AppError(401, "INVALID_CREDENTIALS", error?.message || "Invalid email or password.");
+    // Anti-enumeration: never expose raw Supabase account-state hints ("Email not confirmed" vs "Invalid credentials")
+    logAudit("warn", "auth", "login_failed", { reason: (error?.message || "unknown").slice(0, 100) });
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
   }
 
   const { actor } = await buildVerifiedActor(c.env, data.session.access_token);

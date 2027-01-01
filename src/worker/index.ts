@@ -70,6 +70,50 @@ app.use(
   })
 );
 
+// ── Defense-in-Depth CSRF Origin & Fetch-Metadata Guard on State-Changing Routes ──
+// Protects all cookie-authenticated mutations (POST/PUT/PATCH/DELETE) against cross-site
+// request forgery, while allowing server-to-server Bearer-key calls on /api/v1/mcp/hermes.
+app.use("/api/v1/*", async (c, next) => {
+  const method = c.req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    await next();
+    return;
+  }
+  if (c.req.path.startsWith("/api/v1/mcp/hermes")) {
+    await next();
+    return;
+  }
+
+  const fetchSite = (c.req.header("Sec-Fetch-Site") || "").toLowerCase();
+  if (fetchSite === "cross-site") {
+    return c.json(
+      { ok: false, error: { code: "CSRF_CROSS_SITE_BLOCKED", message: "Cross-site state-changing requests are forbidden." } },
+      403
+    );
+  }
+
+  const origin = c.req.header("Origin");
+  if (origin) {
+    const allowed = (c.env?.APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "");
+    let reqOrigin = "";
+    try {
+      reqOrigin = new URL(c.req.url).origin;
+    } catch {
+      reqOrigin = "";
+    }
+    const isDev = !c.env?.APP_ENV || c.env.APP_ENV === "development";
+    const isLocalOrigin = isDev && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
+    if (origin !== allowed && origin !== reqOrigin && !isLocalOrigin) {
+      return c.json(
+        { ok: false, error: { code: "CSRF_ORIGIN_DENIED", message: "Request origin is not permitted for state-changing operations." } },
+        403
+      );
+    }
+  }
+
+  await next();
+});
+
 app.onError(handleWorkerError);
 
 // ── Health Endpoint (Minimal surface — no unauthenticated route discovery map) ──

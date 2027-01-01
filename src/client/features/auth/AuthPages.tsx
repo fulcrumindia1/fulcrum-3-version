@@ -23,6 +23,7 @@ import { api, ApiClientError, apiRequest } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
 import { useTheme } from "../../context/ThemeContext";
 import { Button, Card, CardContent, FieldLabel, Input, PasswordInput, Select } from "../../components/ui/primitives";
+import { TurnstileWidget } from "../../components/TurnstileWidget";
 import { useToast } from "../../components/ui/toast";
 
 function AuthLayout({
@@ -179,6 +180,8 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -188,7 +191,7 @@ export function LoginPage() {
     setErrorMsg(null);
     setLoading(true);
     try {
-      const session = await login(email.trim(), password);
+      const session = await login(email.trim(), password, turnstileToken || undefined);
       toast({ type: "success", title: `Welcome back, ${session.user.full_name}` });
       if (session.is_sole_admin) navigate("/admin", { replace: true });
       else if (session.active_roles.includes("guide") && !session.active_roles.includes("aspirant"))
@@ -197,6 +200,7 @@ export function LoginPage() {
         navigate("/sme", { replace: true });
       else navigate("/dashboard", { replace: true });
     } catch (err) {
+      setTurnstileReset((n) => n + 1);
       setErrorMsg(err instanceof ApiClientError ? err.message : "Unable to sign in. Please verify your credentials.");
     } finally {
       setLoading(false);
@@ -209,9 +213,14 @@ export function LoginPage() {
     setInfoMsg(null);
     setLoading(true);
     try {
-      const res = await api.post<{ message: string }>("/auth/password-recovery", { email: email.trim() });
+      const res = await api.post<{ message: string }>("/auth/password-recovery", {
+        email: email.trim(),
+        turnstileToken: turnstileToken || undefined,
+      });
       setInfoMsg(res.message);
+      setTurnstileReset((n) => n + 1);
     } catch (err) {
+      setTurnstileReset((n) => n + 1);
       setErrorMsg(err instanceof ApiClientError ? err.message : "Could not send password reset email.");
     } finally {
       setLoading(false);
@@ -245,6 +254,7 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </div>
+          <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
           <Button type="submit" className="w-full" loading={loading}>
             <KeyRound className="h-4 w-4" /> Send Reset Link
           </Button>
@@ -316,6 +326,7 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
         <Button type="submit" size="lg" className="w-full shadow-md shadow-primary/20" loading={loading}>
           Sign In <ArrowRight className="h-4 w-4" />
         </Button>
@@ -345,6 +356,8 @@ export function SignupPage() {
   const [district, setDistrict] = useState("Madurai");
   const [state, setState] = useState("Tamil Nadu");
   const [password, setPassword] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
@@ -364,6 +377,7 @@ export function SignupPage() {
         district,
         state,
         password,
+        turnstileToken: turnstileToken || undefined,
       });
 
       if (res.email_confirmation_required) {
@@ -374,6 +388,7 @@ export function SignupPage() {
       toast({ type: "success", title: "Welcome to Fulcrum-India!" });
       navigate("/dashboard", { replace: true });
     } catch (err) {
+      setTurnstileReset((n) => n + 1);
       setErrorMsg(err instanceof ApiClientError ? err.message : "Registration failed. Please check all fields.");
     } finally {
       setLoading(false);
@@ -494,6 +509,7 @@ export function SignupPage() {
               placeholder="Create a strong password"
             />
           </div>
+          <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
           <Button type="submit" size="lg" className="w-full shadow-md shadow-primary/20" loading={loading}>
             Create Entrepreneur Account <ArrowRight className="h-4 w-4" />
           </Button>

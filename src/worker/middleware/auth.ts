@@ -312,14 +312,67 @@ export async function verifyTurnstileIfEnabled(env: WorkerEnv, token?: string, i
 }
 
 /**
- * Cloudflare Rate Limiting middleware when AUTH_RATE_LIMITER binding is configured.
+ * Lightweight in-isolate sliding-window burst fallback when Cloudflare's
+ * distributed Rate Limiting binding is unavailable (e.g. local dev).
+ * Disabled automatically under automated test runners when no binding is set.
+ */
+const localRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkInIsolateRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const entry = localRateBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    // Periodic eviction to keep isolate memory bounded
+    if (localRateBuckets.size > 500) {
+      for (const [k, v] of localRateBuckets.entries()) {
+        if (now >= v.resetAt) localRateBuckets.delete(k);
+      }
+    }
+    localRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count += 1;
+  return true;
+}
+
+/**
+ * Cloudflare Rate Limiting middleware for public authentication routes.
+ * Uses native AUTH_RATE_LIMITER binding (20 req/min/IP) with in-isolate fallback.
  */
 export async function applyAuthRateLimit(c: WorkerContext, next: Next) {
+  const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
   if (c.env.AUTH_RATE_LIMITER) {
-    const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For") || "unknown";
     const { success } = await c.env.AUTH_RATE_LIMITER.limit({ key: `auth:${clientIp}` });
     if (!success) {
+      logAudit("warn", "security", "auth_rate_limited", { path: c.req.path });
       throw new AppError(429, "RATE_LIMITED", "Too many authentication requests. Please wait a minute and retry.");
+    }
+  } else if (c.env.APP_ENV === "production" || c.env.APP_ENV === "staging") {
+    if (!checkInIsolateRateLimit(`auth:${clientIp}`, 20, 60_000)) {
+      logAudit("warn", "security", "auth_rate_limited_fallback", { path: c.req.path });
+      throw new AppError(429, "RATE_LIMITED", "Too many authentication requests. Please wait a minute and retry.");
+    }
+  }
+  await next();
+}
+
+/**
+ * Cloudflare Rate Limiting middleware for Hermes MCP gateway (60 req/min/IP).
+ */
+export async function applyMcpRateLimit(c: WorkerContext, next: Next) {
+  const clientIp = c.req.header("CF-Connecting-IP") || c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+  const limiter = c.env.MCP_RATE_LIMITER || c.env.AUTH_RATE_LIMITER;
+  if (limiter) {
+    const { success } = await limiter.limit({ key: `mcp:${clientIp}` });
+    if (!success) {
+      logAudit("warn", "hermes_mcp", "mcp_rate_limited", { path: c.req.path });
+      throw new AppError(429, "RATE_LIMITED", "Too many MCP requests. Please slow down and retry shortly.");
+    }
+  } else if (c.env.APP_ENV === "production" || c.env.APP_ENV === "staging") {
+    if (!checkInIsolateRateLimit(`mcp:${clientIp}`, 60, 60_000)) {
+      logAudit("warn", "hermes_mcp", "mcp_rate_limited_fallback", { path: c.req.path });
+      throw new AppError(429, "RATE_LIMITED", "Too many MCP requests. Please slow down and retry shortly.");
     }
   }
   await next();

@@ -1,0 +1,10 @@
+/* TEAM */
+Platform: Fulcrum-India 3.0
+Mission: Operating System & Guided Mentorship Layer for Indian MSMEs
+Contact: fulcrumindia1@gmail.com
+Location: Tamil Nadu, India
+
+/* SITE */
+Domain: https://dev.fulcrumindia.online/
+Standards: HTML5, CSS3, WCAG 2.2 AA, JSON-LD, OpenGraph, llms.txt
+Architecture: Cloudflare Workers, React 19, TypeScript, Hono, Supabase PostgreSQL
