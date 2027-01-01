@@ -1,6 +1,6 @@
 # FULCRUM-INDIA 3.0 — Master Hermes AI Prompt Playbook (150+ Copy-Paste Prompts & 1,000+ Composable Use Cases)
 
-> **Built for your live 21-tool MCP Server (`https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes`)**  
+> **Built for your live 21-tool MCP Server (`https://dev.fulcrumindia.online/api/v1/mcp/hermes`)**  
 > **Safety Guarantee:** 20 strictly read-only intelligence tools (including full Quant Analytics, Inclusion Stats, Real Mentor Interactions & Cross-Platform Journey/Loan Search) + 1 staging-only Draft Queue tool (`propose_admin_action`). Zero direct live database writes, zero PII/photo/complaint leaks.  
 > **Tip:** Replace `[Name]`, `[District]`, `[Sector]`, or `[Product]` with any real value — or drop brackets completely and ask across the whole platform!
 
@@ -24,7 +24,7 @@
 | **12** | Mentor Capacity, Burnout & SLA Performance | Rewarding star mentors & rebalancing overloaded Guides | `#6`, `#11`, `#12`, `#16` |
 | **13** | Executive Board, Quant Stats & Standout Successes | Quant reports, standout winners, female/inclusion & CSR decks | `#1`, `#9`, `#15`, `#20`, `#21` |
 | **14** | External `.gov.in` Discovery (Scrapling + Hermes) | Finding new StartupTN/MSME/Central deadlines & drafting cards | Scrapling + `#13`, `#15`, `#17` |
-| **15** | Scheduled Cron Recipes + **1,000+ Prompt Matrix** | Automating 80% of work + building any custom prompt | All 19 tools |
+| **15** | Scheduled Cron Recipes + **1,000+ Prompt Matrix** | Automating 80% of work + building any custom prompt | All 21 tools |
 
 ---
 

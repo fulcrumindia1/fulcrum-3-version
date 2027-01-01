@@ -4,9 +4,10 @@
 
 This document is the **complete single-source replication handbook** covering everything built, hardened, simulated, and verified — from `wrangler.jsonc` secret persistence and full-stack architecture to cybersecurity controls, Grafana-grade telemetry, Hermes AI integration, 60-user chaos engineering results, and end-to-end FinOps scaling from **1,000 users up to 1 Crore (10,000,000) users**.
 
-- **Live Production URL:** `https://fulcrum-3-version.fulcrumindia1.workers.dev`
+- **Live Custom Domain URL:** `https://dev.fulcrumindia.online` *(Worker URL: `https://fulcrum-3-version.fulcrumindia1.workers.dev`)*
 - **GitHub Repository:** `https://github.com/fulcrumindia1/fulcrum-3-version`
 - **Companion Guides:**
+  - [Domain, DNS & Custom URL Operations Manual (ELI5)](DOMAIN_DNS_ELI5_MANUAL.md)
   - [Hermes Personal Secure PC Setup Guide (ELI5)](HERMES_CONNECT_ELI5_GUIDE.md)
   - [Hermes Master Prompt Playbook (154+ Prompts & 1,080+ Matrix)](HERMES_PROMPT_PLAYBOOK.md)
   - [Deep Architecture & Operations Docs (`docs/`)](docs/ARCHITECTURE.md)
@@ -155,7 +156,7 @@ We eliminated this permanently with a **3-part configuration design** inside [wr
     "APP_ENV": "production",
     "SOLE_ADMIN_EMAIL": "fulcrumindia1@gmail.com",
     "SOLE_ADMIN_UUID": "616304b5-aef5-4cd0-88be-2fda7ddf7f88",
-    "APP_BASE_URL": "https://fulcrum-3-version.fulcrumindia1.workers.dev"
+    "APP_BASE_URL": "https://dev.fulcrumindia.online"
   },
   "triggers": { "crons": ["0 3 * * *"] }
 }
@@ -233,13 +234,13 @@ You create this key yourself (treat it like a dedicated read-only API password):
 ### Step 5 — Verify Live Health & Security Boundaries
 ```powershell
 # 1. Public health check (must return 200 OK)
-curl.exe https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/health
+curl.exe https://dev.fulcrumindia.online/api/v1/health
 
 # 2. Locked MCP test without key (must return 401 INVALID_HERMES_KEY)
-curl.exe -i https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes
+curl.exe -i https://dev.fulcrumindia.online/api/v1/mcp/hermes
 
 # 3. Unlocked MCP discovery test with your key (must return 200 OK + tools_count: 21)
-curl.exe -H "Authorization: Bearer YOUR_HERMES_READ_KEY" https://fulcrum-3-version.fulcrumindia1.workers.dev/api/v1/mcp/hermes
+curl.exe -H "Authorization: Bearer YOUR_HERMES_READ_KEY" https://dev.fulcrumindia.online/api/v1/mcp/hermes
 ```
 
 ### Step 6 — Connect Hermes on Your Personal Secure PC
@@ -625,53 +626,24 @@ Keeping everything on **one single hostname** makes `HttpOnly; SameSite=Strict` 
 
 ---
 
-### B. Step-by-Step: Launch `dev.fulcrumindia.online` (Keeping Old Site & Resend Emails 100% Safe!)
+### B. Completed Live Setup — `https://dev.fulcrumindia.online` (Zero-Downtime Architecture)
 
-Using **`dev.fulcrumindia.online`** first lets you test FULCRUM 3.0 on your real domain **without touching your existing `fulcrumindia.online` or old `app.fulcrumindia.online` (`187.126.114.81`)**!
+> **Full standalone manual with rollback & Cloudflare security toggles:** See **[DOMAIN_DNS_ELI5_MANUAL.md](DOMAIN_DNS_ELI5_MANUAL.md)**.
 
-#### Step 1 — Add `fulcrumindia.online` to Cloudflare DNS (Free `$0` Plan)
-1. Open **Cloudflare Dashboard → left sidebar → `Domains`** (or top-right **`+ Add` → `Existing domain`**).
-2. Type **`fulcrumindia.online`** → select **Quick scan for DNS records** → choose the **Free (`$0`)** plan → Continue.
-3. **CRITICAL — Verify Your Existing Records Before Clicking Continue:**
-   Check that Cloudflare copied every record from Hostinger, especially your **Resend email records**, and set every email record's proxy cloud to **Grey (`DNS only`)**:
-   - `TXT` `resend._domainkey.notify` → **DNS only (grey)**
-   - `CNAME` `rsend.notify` → `rsend-apne1.forge.rmta.net` → **DNS only (grey)**
-   - `CNAME` `send.notify` → `send.forge.rmta.net` → **DNS only (grey)**
-   - `TXT` `_dmarc` (`"v=DMARC1; p=none;"`) → **DNS only (grey)**
-   - `TXT` `@` (`google-site-verification=...`)
-   - Any `MX` records you had at Hostinger → **DNS only (grey)**
-   - Keep your existing `A` `@` and `A` `app` (`187.126.114.81`) records intact for now so nothing existing goes down!
-   - Make sure there is **NO** existing `A` or `CNAME` record named `dev` (Cloudflare Workers creates it automatically in Step 3).
-4. Copy the **2 Cloudflare Nameservers** shown at the bottom (example: `aria.ns.cloudflare.com` and `noah.ns.cloudflare.com`).
+`dev.fulcrumindia.online` is **live in production** on Cloudflare Workers while keeping Hostinger as the domain registrar, preserving all Resend email verification records, and leaving the legacy root site (`216.198.79.1`) and old Streamlit server (`187.126.114.81`) untouched:
 
-#### Step 2 — Paste Cloudflare's 2 Nameservers Into Hostinger
-1. Open **Hostinger hPanel → Domains → `fulcrumindia.online` → `DNS / Nameservers`**.
-2. Click the **`DNS / Nameservers`** tab → **`Change nameservers`**.
-3. Select **Change nameservers** (custom), paste the **2 Cloudflare nameservers**, and click **Save**.
-4. Wait **5–20 minutes** until Cloudflare emails you that **`fulcrumindia.online` is Active**. *(Your existing website and Resend emails keep working smoothly throughout!)*
-
-#### Step 3 — Attach `dev.fulcrumindia.online` to Your Worker (`fulcrum-3-version`)
-1. Open **Cloudflare Dashboard → Workers & Pages → `fulcrum-3-version` → `Domains` tab**.
-2. Click the blue **`+ Add Domain`** button.
-3. Type **`dev.fulcrumindia.online`** → click **Add Domain**.
-4. Wait ~1–2 minutes for Cloudflare to automatically issue the free HTTPS SSL certificate and create the Worker DNS route.
-5. Open **`https://dev.fulcrumindia.online`** in Chrome — your FULCRUM 3.0 Landing Page and App are now live on your own domain! *(Same-origin CORS in `src/worker/index.ts` works automatically on both `workers.dev` and `dev.fulcrumindia.online` during transition!)*
-
-#### Step 4 — Update 3 Required Settings for `dev.fulcrumindia.online`
-1. **Supabase Dashboard → Authentication → URL Configuration:**
-   - Under **Redirect URLs**, click **Add URL** and add:
-     ```text
-     https://dev.fulcrumindia.online/**
-     ```
-   - *(Keep your existing Site URL until you switch production to `fulcrumindia.online` — or set Site URL to `https://dev.fulcrumindia.online` if you want password-reset emails to open on `dev` right away!)*
-2. **`wrangler.jsonc` (Optional now; required before turning off `workers.dev`):**
-   - Update `APP_BASE_URL` in [wrangler.jsonc](wrangler.jsonc) so password-reset emails and Area 14 MCP setup snippets display your custom domain:
-     ```jsonc
-     "APP_BASE_URL": "https://dev.fulcrumindia.online"
-     ```
-   - Commit and push (`git add wrangler.jsonc && git commit -m "config: set APP_BASE_URL to dev.fulcrumindia.online" && git push origin main`).
-3. **Hermes Personal PC (`~/.hermes/config.yaml`, when connected):**
-   - Point the MCP endpoint URL to `https://dev.fulcrumindia.online/api/v1/mcp/hermes`.
+1. **Domain Ownership vs. DNS:** `fulcrumindia.online` remains **100% owned and renewed at Hostinger** (zero transfer fee). Hostinger nameservers were pointed to Cloudflare Free (`$0`) DNS (`danica.ns.cloudflare.com` & `robert.ns.cloudflare.com`).
+2. **All 8 Baseline DNS Records Preserved as Grey Cloud (`DNS only`):**
+   - `TXT` `resend._domainkey.notify` (DKIM — pasted without outer quotes), `CNAME` `rsend.notify` → `rsend-apne1.forge.rmta.net`, `CNAME` `send.notify` → `send.forge.rmta.net`, `TXT` `_dmarc` (`"v=DMARC1; p=none;"`), and `TXT` `@` (`google-site-verification=...`).
+   - Legacy `A` `@` (`216.198.79.1`), `CNAME` `www`, and `A` `app` (`187.126.114.81`) kept **Grey Cloud (`DNS only`)** to prevent SSL redirect loops or Streamlit WebSocket interference.
+   - **Important:** Keep Cloudflare **Bot Fight Mode OFF** so your Personal PC Hermes Agent is never blocked when calling `/api/v1/mcp/hermes`, and skip Cloudflare **Zero Trust** (FULCRUM uses its own built-in auth).
+3. **Cloudflare Worker Custom Domain Bound:** `dev.fulcrumindia.online` added under **`Workers & Pages → fulcrum-3-version → Domains → + Add Domain`** (auto-provisioned proxied Worker route + free HTTPS SSL certificate).
+4. **Worker Auth Redirects & Supabase URL Configuration Live:**
+   - [wrangler.jsonc](wrangler.jsonc) sets `"APP_BASE_URL": "https://dev.fulcrumindia.online"` so `/api/v1/auth/password-recovery` routes to `https://dev.fulcrumindia.online/reset-password` and `/api/v1/auth/signup` routes to `https://dev.fulcrumindia.online/login`.
+   - **Supabase Dashboard → `Authentication` → `URL Configuration`:**
+     - **Site URL:** `https://dev.fulcrumindia.online`
+     - **Redirect URLs (4):** `https://app.fulcrumindia.online/**`, `https://dev.fulcrumindia.online/**`, `https://dev.fulcrumindia.online/reset-password`, `https://dev.fulcrumindia.online/login`.
+5. **Hermes Personal PC (`~/.hermes/config.yaml`):** Points to `https://dev.fulcrumindia.online/api/v1/mcp/hermes`.
 
 ---
 
