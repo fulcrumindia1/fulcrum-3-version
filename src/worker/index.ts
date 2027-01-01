@@ -48,6 +48,15 @@ app.use(
       const allowed = (c.env?.APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "");
       if (!origin) return allowed;
       if (origin === allowed) return origin;
+      // Allow strict same-origin requests on any Custom Domain explicitly bound to this Worker
+      // (e.g., dev.fulcrumindia.online, fulcrumindia.online, or workers.dev during domain cutover)
+      // while still rejecting all third-party origins and localhost in production!
+      try {
+        const reqOrigin = new URL(c.req.url).origin;
+        if (origin === reqOrigin) return origin;
+      } catch {
+        // ignore invalid URL
+      }
       // Only allow arbitrary localhost ports during local development — NEVER in staging/production!
       const isDev = !c.env?.APP_ENV || c.env.APP_ENV === "development";
       if (isDev && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"))) {

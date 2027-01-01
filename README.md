@@ -26,6 +26,7 @@ This document is the **complete single-source replication handbook** covering ev
 9. [Chaos Engineering, 60-User Dynamic Simulation & Mobile QA Results](#9-chaos-engineering-60-user-dynamic-simulation--mobile-qa-results)
 10. [DevOps, CI/CD & Production Operations](#10-devops-cicd--production-operations)
 11. [FinOps Master Model — 1,000 to 1 Crore (10,000,000) Users](#11-finops-master-model--1000-to-1-crore-10000000-users)
+12. [ELI5 Custom Domain Guide (Hostinger → Cloudflare → `dev.fulcrumindia.online` → `fulcrumindia.online`)](#12-eli5-custom-domain-guide-hostinger--cloudflare--devfulcrumindiaonline--fulcrumindiaonline)
 
 ---
 
@@ -587,6 +588,111 @@ This FinOps model prices **every single infrastructure layer** — **Cloudflare 
 | **`10,000 – 1,00,000` (1 Lakh) Users** | (1) Supabase Storage hits `100 GB` / `250 GB` egress cap; (2) Single Admin shouldn't manually click 500+ routine alerts/day. | Migrate `case-documents` & photos to **Cloudflare R2** (`$0` egress); upgrade Supabase to Large Compute + Supavisor pooling; delegate local approvals to **District Lead Guides** while Sole Admin runs policy & exception escalations. |
 | **`1,00,000 – 10,00,000` (10 Lakh) Users** | (1) Managed Auth per-MAU pricing (`$3k/mo`); (2) Synchronous Worker writes under traffic spikes; (3) Large unpartitioned `journey_events` / `activity_log`. | Introduce **Cloudflare Queues** + **Cloudflare Hyperdrive** connection pooling; partition `journey_events` & `activity_log` by month + add Postgres Read Replica for Area 15 Telemetry & Hermes reads; migrate Auth to custom Edge JWT + AWS SES. |
 | **`10,00,000 – 1,00,00,000` (1 Crore) Users** | Single primary PostgreSQL write ceiling + single-region latency + national admin triage volume. | Shard PostgreSQL by `state / district` (Citus or Aurora/AlloyDB regional clusters), run **Cloudflare Cron** for deterministic auto-nudges & basic matches, run regional Hermes Agent fleets feeding State & National Directorate dashboards, and enable Cloudflare Enterprise WAF + DDoS rules. |
+
+---
+
+## 12. ELI5 Custom Domain Guide (Hostinger → Cloudflare → `dev.fulcrumindia.online` → `fulcrumindia.online`)
+
+### A. How DNS, URLs & Your Database Work (ELI5)
+
+Think of the internet like a city:
+- **Hostinger** = The shop where you **bought and renew** the name `fulcrumindia.online` (you keep owning it at Hostinger — zero transfer fee!).
+- **DNS (Nameservers)** = The **Phonebook** that tells a visitor's browser which building to open when they type `dev.fulcrumindia.online` or `fulcrumindia.online`.
+- **Cloudflare Workers (`fulcrum-3-version`)** = Your new **FULCRUM 3.0 building**.
+- **Supabase** = Your **Filing Cabinet (Database)** in the back room.
+
+#### 1. How URLs Work (One Domain With Rooms — No Separate `login.` Subdomain Needed!)
+FULCRUM 3.0 bundles your Landing Page **and** all 4 workspaces into **one single web app**. When you connect **`dev.fulcrumindia.online`** (or later **`fulcrumindia.online`**), the domain stays the same and only the path after `/` changes:
+
+```text
+Landing Page        →  https://dev.fulcrumindia.online/
+Aspirant Signup     →  https://dev.fulcrumindia.online/signup
+Login Gate          →  https://dev.fulcrumindia.online/login
+Entrepreneur Home   →  https://dev.fulcrumindia.online/dashboard
+Guide Workspace     →  https://dev.fulcrumindia.online/guide
+Domain SME Panel    →  https://dev.fulcrumindia.online/sme
+Directorate Admin   →  https://dev.fulcrumindia.online/admin
+Hermes AI MCP       →  https://dev.fulcrumindia.online/api/v1/mcp/hermes
+```
+
+Keeping everything on **one single hostname** makes `HttpOnly; SameSite=Strict` cookies tighter, faster, and zero-headache.
+
+#### 2. Does DNS Cause "Database Crossover"?
+- **DNS NEVER touches, copies, or deletes your Supabase database.** DNS only points web traffic to a website server.
+- **What actually connects to Supabase are the 3 secret keys (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`).**
+  - If your new Worker on `dev.fulcrumindia.online` uses your **same live Supabase keys**, you will immediately see all your real entrepreneurs, mentors, and schemes (and any real edits made there write to that same Supabase database!).
+  - If you ever want a **100% separate practice database** for `dev.fulcrumindia.online`, simply create a 2nd free Supabase project and put its 3 keys into a separate staging Worker!
+
+---
+
+### B. Step-by-Step: Launch `dev.fulcrumindia.online` (Keeping Old Site & Resend Emails 100% Safe!)
+
+Using **`dev.fulcrumindia.online`** first lets you test FULCRUM 3.0 on your real domain **without touching your existing `fulcrumindia.online` or old `app.fulcrumindia.online` (`187.126.114.81`)**!
+
+#### Step 1 — Add `fulcrumindia.online` to Cloudflare DNS (Free `$0` Plan)
+1. Open **Cloudflare Dashboard → left sidebar → `Domains`** (or top-right **`+ Add` → `Existing domain`**).
+2. Type **`fulcrumindia.online`** → select **Quick scan for DNS records** → choose the **Free (`$0`)** plan → Continue.
+3. **CRITICAL — Verify Your Existing Records Before Clicking Continue:**
+   Check that Cloudflare copied every record from Hostinger, especially your **Resend email records**, and set every email record's proxy cloud to **Grey (`DNS only`)**:
+   - `TXT` `resend._domainkey.notify` → **DNS only (grey)**
+   - `CNAME` `rsend.notify` → `rsend-apne1.forge.rmta.net` → **DNS only (grey)**
+   - `CNAME` `send.notify` → `send.forge.rmta.net` → **DNS only (grey)**
+   - `TXT` `_dmarc` (`"v=DMARC1; p=none;"`) → **DNS only (grey)**
+   - `TXT` `@` (`google-site-verification=...`)
+   - Any `MX` records you had at Hostinger → **DNS only (grey)**
+   - Keep your existing `A` `@` and `A` `app` (`187.126.114.81`) records intact for now so nothing existing goes down!
+   - Make sure there is **NO** existing `A` or `CNAME` record named `dev` (Cloudflare Workers creates it automatically in Step 3).
+4. Copy the **2 Cloudflare Nameservers** shown at the bottom (example: `aria.ns.cloudflare.com` and `noah.ns.cloudflare.com`).
+
+#### Step 2 — Paste Cloudflare's 2 Nameservers Into Hostinger
+1. Open **Hostinger hPanel → Domains → `fulcrumindia.online` → `DNS / Nameservers`**.
+2. Click the **`DNS / Nameservers`** tab → **`Change nameservers`**.
+3. Select **Change nameservers** (custom), paste the **2 Cloudflare nameservers**, and click **Save**.
+4. Wait **5–20 minutes** until Cloudflare emails you that **`fulcrumindia.online` is Active**. *(Your existing website and Resend emails keep working smoothly throughout!)*
+
+#### Step 3 — Attach `dev.fulcrumindia.online` to Your Worker (`fulcrum-3-version`)
+1. Open **Cloudflare Dashboard → Workers & Pages → `fulcrum-3-version` → `Domains` tab**.
+2. Click the blue **`+ Add Domain`** button.
+3. Type **`dev.fulcrumindia.online`** → click **Add Domain**.
+4. Wait ~1–2 minutes for Cloudflare to automatically issue the free HTTPS SSL certificate and create the Worker DNS route.
+5. Open **`https://dev.fulcrumindia.online`** in Chrome — your FULCRUM 3.0 Landing Page and App are now live on your own domain! *(Same-origin CORS in `src/worker/index.ts` works automatically on both `workers.dev` and `dev.fulcrumindia.online` during transition!)*
+
+#### Step 4 — Update 3 Required Settings for `dev.fulcrumindia.online`
+1. **Supabase Dashboard → Authentication → URL Configuration:**
+   - Under **Redirect URLs**, click **Add URL** and add:
+     ```text
+     https://dev.fulcrumindia.online/**
+     ```
+   - *(Keep your existing Site URL until you switch production to `fulcrumindia.online` — or set Site URL to `https://dev.fulcrumindia.online` if you want password-reset emails to open on `dev` right away!)*
+2. **`wrangler.jsonc` (Optional now; required before turning off `workers.dev`):**
+   - Update `APP_BASE_URL` in [wrangler.jsonc](wrangler.jsonc) so password-reset emails and Area 14 MCP setup snippets display your custom domain:
+     ```jsonc
+     "APP_BASE_URL": "https://dev.fulcrumindia.online"
+     ```
+   - Commit and push (`git add wrangler.jsonc && git commit -m "config: set APP_BASE_URL to dev.fulcrumindia.online" && git push origin main`).
+3. **Hermes Personal PC (`~/.hermes/config.yaml`, when connected):**
+   - Point the MCP endpoint URL to `https://dev.fulcrumindia.online/api/v1/mcp/hermes`.
+
+---
+
+### C. Later: How to Promote `dev.fulcrumindia.online` → `fulcrumindia.online` (Full Production Cutover)
+
+When you are ready to make FULCRUM 3.0 your **one official live website** on `https://fulcrumindia.online` and retire the old Streamlit server (`187.126.114.81`):
+
+1. **In Cloudflare DNS (`fulcrumindia.online` → DNS → Records):**
+   - Delete the old `A` record for `@` (old landing page), `CNAME` for `www`, and `A` for `app` (`187.126.114.81`).
+   - *(NEVER delete your grey-cloud Resend / `_dmarc` / `MX` email records!)*
+2. **In Cloudflare Workers (`fulcrum-3-version` → `Domains` tab):**
+   - Click **`+ Add Domain`** → add **`fulcrumindia.online`**.
+   - *(Optional)* Create two free **Cloudflare Redirect Rules** (`Rules → Redirect Rules`):
+     - `www.fulcrumindia.online/*` → `301` → `https://fulcrumindia.online/$1`
+     - `app.fulcrumindia.online/*` → `301` → `https://fulcrumindia.online/login` *(seamlessly forwards anyone who bookmarked the old Streamlit link!)*
+   - Toggle **OFF** the `fulcrum-3-version.fulcrumindia1.workers.dev` preview/default URL switch once `https://fulcrumindia.online` is verified.
+3. **Update `APP_BASE_URL` & Supabase:**
+   - Set `"APP_BASE_URL": "https://fulcrumindia.online"` in [wrangler.jsonc](wrangler.jsonc) and push to `main`.
+   - In **Supabase → Authentication → URL Configuration**, set **Site URL** to `https://fulcrumindia.online` and add `https://fulcrumindia.online/**` to **Redirect URLs**.
+   - Update Hermes `~/.hermes/config.yaml` URL to `https://fulcrumindia.online/api/v1/mcp/hermes`.
+4. **Shut Down Old Server:** Power down the old Streamlit process on `187.126.114.81` so 100% of users run exclusively on FULCRUM 3.0.
 
 ---
 
