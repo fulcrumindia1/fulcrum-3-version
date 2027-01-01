@@ -18,9 +18,9 @@ interface RouteMeta {
 
 const PUBLIC_ROUTE_META: Record<string, RouteMeta> = {
   "/": {
-    title: "Fulcrum-India — Entrepreneur Mentorship, Venture Journey & 179+ Govt Schemes",
+    title: "Fulcrum-India — MSME Mentorship, Journey & 179+ Schemes",
     description:
-      "Institutional operating system for Indian and Tamil Nadu grassroots entrepreneurs: 1-on-1 NDA-verified Guides & Domain SMEs, deterministic matching across 179+ Central & State MSME schemes (NEEDS, UYEGP, PMFME, PMEGP, StartupTN), and structured Journey Spine tracking.",
+      "Free 1-on-1 NDA-verified Guides & Domain SMEs, 179+ Indian & Tamil Nadu MSME government schemes, private Case Vault, and Venture Journey tracking.",
     canonicalPath: "/",
     robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
   },

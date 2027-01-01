@@ -9,6 +9,7 @@ Allow: /privacy
 Allow: /terms
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /og-card.jpg
 Allow: /og-card.png
 Allow: /twitter-card.png
 Allow: /og-square.png
@@ -28,6 +29,25 @@ Disallow: /guide/
 Disallow: /sme
 Disallow: /sme/
 Disallow: /reset-password
+
+# Explicit welcome for Social Preview Crawlers (WhatsApp, Facebook, X/Twitter, LinkedIn, Telegram)
+User-agent: WhatsApp
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Facebot
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
+User-agent: TelegramBot
+Allow: /
 
 # Explicit welcome for AI Search & Answer Engines (GEO / AEO / AIO)
 User-agent: OAI-SearchBot
