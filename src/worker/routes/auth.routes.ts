@@ -121,10 +121,12 @@ authRoutes.post("/signup", applyAuthRateLimit, async (c) => {
     throw new AppError(403, "SOLE_ADMIN_EMAIL_RESERVED", "This institutional address cannot be registered via public signup.");
   }
 
+  const emailRedirectTo = `${(c.env.APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "")}/login`;
   const { data, error } = await pub.auth.signUp({
     email,
     password: body.password,
     options: {
+      emailRedirectTo,
       data: {
         full_name: body.full_name,
         role: "aspirant", // Hardcoded: public registration can NEVER elevate role!

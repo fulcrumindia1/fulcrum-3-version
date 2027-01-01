@@ -18,7 +18,7 @@
     "APP_ENV": "production",
     "SOLE_ADMIN_EMAIL": "fulcrumindia1@gmail.com",
     "SOLE_ADMIN_UUID": "616304b5-aef5-4cd0-88be-2fda7ddf7f88",
-    "APP_BASE_URL": "https://fulcrum-3-version.fulcrumindia1.workers.dev"
+    "APP_BASE_URL": "https://dev.fulcrumindia.online"
   },
   "triggers": {
     "crons": ["0 3 * * *"]

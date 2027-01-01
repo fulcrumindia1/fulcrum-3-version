@@ -519,14 +519,28 @@ export function ResetPasswordPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Extract one-time recovery token strictly into in-memory state (NEVER localStorage)
-  // and scrub the URL hash immediately so the token never lingers in browser history.
+  // and scrub the URL hash/query immediately so the token never lingers in browser history.
   React.useEffect(() => {
-    const hash = window.location.hash;
-    if (hash && hash.includes("access_token=")) {
-      const params = new URLSearchParams(hash.slice(1));
-      const accessToken = params.get("access_token");
-      if (accessToken) setRecoveryToken(accessToken);
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const hashParams = window.location.hash ? new URLSearchParams(window.location.hash.slice(1)) : null;
+    const queryParams = window.location.search ? new URLSearchParams(window.location.search) : null;
+
+    const accessToken = hashParams?.get("access_token");
+    const linkError =
+      hashParams?.get("error_description") ||
+      queryParams?.get("error_description") ||
+      hashParams?.get("error") ||
+      queryParams?.get("error");
+
+    if (accessToken) {
+      setRecoveryToken(accessToken);
+      window.history.replaceState(null, "", window.location.pathname);
+    } else if (linkError) {
+      setErrorMsg(
+        linkError.toLowerCase().includes("expired") || linkError.toLowerCase().includes("invalid")
+          ? "This password reset link is invalid or has expired. Please request a fresh link from the Sign In page."
+          : decodeURIComponent(linkError.replace(/\+/g, " "))
+      );
+      window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
 
@@ -606,6 +620,12 @@ export function ResetPasswordPage() {
         <Button type="submit" className="w-full" loading={loading}>
           Update Password
         </Button>
+        <div className="pt-1 text-center text-xs text-muted-foreground">
+          Link expired?{" "}
+          <Link to="/login" className="font-semibold text-primary hover:underline">
+            Return to Sign In &amp; request a fresh link
+          </Link>
+        </div>
       </form>
     </AuthLayout>
   );
