@@ -7,6 +7,7 @@ This document is the **complete single-source replication handbook** covering ev
 - **Live Custom Domain URL:** `https://dev.fulcrumindia.online` *(Worker URL: `https://fulcrum-3-version.fulcrumindia1.workers.dev`)*
 - **GitHub Repository:** `https://github.com/fulcrumindia1/fulcrum-3-version`
 - **Companion Guides:**
+  - [Setup `dev.fulcrumindia.online` → Hermes AI Agent (Step-by-Step ELI5 Manual)](DEV_TO_HERMES_ELI5_SETUP_MANUAL.md)
   - [Domain, DNS & Custom URL Operations Manual (ELI5)](DOMAIN_DNS_ELI5_MANUAL.md)
   - [Hermes Personal Secure PC Setup Guide (ELI5)](HERMES_CONNECT_ELI5_GUIDE.md)
   - [Hermes Master Prompt Playbook (154+ Prompts & 1,080+ Matrix)](HERMES_PROMPT_PLAYBOOK.md)
